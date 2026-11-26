@@ -2,20 +2,20 @@
 // §41 · VERSIONE APP + CHANGELOG — unico punto da aggiornare a ogni rilascio.
 // Deve restare allineato a: `?v=` in index.html e CACHE_NAME nel SW.
 // ══════════════════════════════════════════════════════════════════════
-var CT_APP_VERSION = '5.7.0';
+var CT_APP_VERSION = '5.8.0';
 var CT_CHANGELOG = {
   version: CT_APP_VERSION,
   date: 'Novembre 2026',
   title: 'Novità in C-Turni',
   items: [
+    { icon: '🩹', badge: 'Fix', title: 'Dettaglio Giorno: una sola data',
+      desc: 'Eliminata l\'intestazione doppia: resta una riga con la data e un unico pulsante + Turno.' },
+    { icon: '🤝', badge: 'Fix', title: 'Caserma e Collega dei turni consorziati',
+      desc: 'Ora sono visibili nel Dettaglio Giorno (turno e colleghi) e nel badge della Dashboard.' },
     { icon: '✎', badge: 'Novità', title: 'Menu turni unificato anche in modifica',
-      desc: 'La matita del calendario apre le stesse 4 categorie del Nuovo Turno, con consorziati CM/CML/CP/CPL e campi Caserma/Collega.' },
+      desc: 'La matita del calendario apre le stesse 4 categorie del Nuovo Turno, con CM/CML/CP/CPL.' },
     { icon: '🩹', badge: 'Fix', title: 'Niente più flicker o sparizioni',
-      desc: 'Rendering raggruppato, nessun blur annidato e pagine senza animazioni di opacità: interfaccia stabile durante scroll e sincronizzazione.' },
-    { icon: '⚙️', badge: 'Fix', title: 'Turni personalizzati',
-      desc: 'Sigla pulita (niente prefisso custom_), contati come lavorativi e sempre visibili nei menu.' },
-    { icon: '🤝', badge: 'Novità', title: 'Turni consorziati CM · CML · CP · CPL',
-      desc: 'Orario dedicato e, facoltativamente, caserma e collega di servizio.' }
+      desc: 'Rendering raggruppato, nessun blur annidato e pagine senza animazioni di opacità.' }
   ]
 };
 
@@ -9445,6 +9445,22 @@ function _calFascia(t){
   return 'matt';
 }
 
+/* §44 — Righe "Caserma / Collega" per i turni consorziati (Dettaglio Giorno).
+   `compact` = micro-riga usata nelle liste colleghi. Tutto sanitizzato. */
+function _calConsLinee(t, compact){
+  if(!t || !_nfConsorziata(t)) return '';
+  var cas = String(t.consorziataCaserma || '').trim();
+  var col = String(t.consorziataCollega || '').trim();
+  if(!cas && !col) return '';
+  var pezzi = [];
+  if(cas) pezzi.push('🏛️ ' + ctEsc(cas));
+  if(col) pezzi.push('👮 Con: ' + ctEsc(col));
+  if(compact){
+    return '<div class="cal-cons-note compact">Consorziata · ' + pezzi.join(' · ') + '</div>';
+  }
+  return '<div class="cal-cons-note">' + pezzi.join('<br>') + '</div>';
+}
+
 /* Pannello dettaglio del giorno selezionato (split-view iOS) */
 function _calIOSDetail(){
   var ds = _calSel; if(!ds) return '';
@@ -9457,13 +9473,12 @@ function _calIOSDetail(){
   var fest = (typeof getNomeFestivo === 'function') ? getNomeFestivo(ds) : null;
 
   var h = '<div class="cal-detail">';
-  h += '<div class="cal-detail-head"><div>'
-    + '<div class="cal-detail-date">' + gN[d.getDay()] + ' ' + d.getDate() + ' ' + mN[d.getMonth()] + ' ' + d.getFullYear() + '</div>'
-    + (fest ? '<div class="cal-detail-fest">🎉 ' + fest + '</div>' : '')
+  h += '<div class="cal-detail-head"><div class="cal-detail-titles">'
+    + '<div class="cal-detail-date">' + gN[d.getDay()] + ' ' + d.getDate() + ' ' + mN[d.getMonth()] + '</div>'
+    + (fest ? '<div class="cal-detail-fest">🎉 ' + ctEsc(fest) + '</div>' : '')
     + '</div><div class="cal-detail-actions">'
-    + '<button class="cal-pill" onclick="apriNuovoTurno(\'' + ds + '\')">+ Turno</button>'
+    + '<button class="cal-pill cal-pill-primary" onclick="apriNuovoTurno(\'' + ds + '\')">+ Turno</button>'
     + '<button class="cal-pill" onclick="mostraGiorno(\'' + ds + '\')">Dettaglio</button>'
-    + '<button class="cal-pill" onclick="condividiTurniWA()">Condividi</button>'
     + '</div></div>';
 
   // 1. Il mio turno
@@ -9478,8 +9493,9 @@ function _calIOSDetail(){
       + '<div class="cal-ev-bar" style="background:' + ti.col + '"></div>'
       + '<div style="flex:1;min-width:0">'
       + '<div class="cal-ev-title"><span class="cal-tu">TU</span>' + ti.label + '</div>'
-      + '<div class="cal-my-sigla" style="color:' + ti.col + '">' + String(mio.codice || ti.tipo || '').toUpperCase() + '</div>'
-      + '<div class="cal-ev-sub">' + (mio.orario || '') + '</div>'
+      + '<div class="cal-my-sigla" style="color:' + ti.col + '">' + String(_nfCodPulito(mio.codice) || ti.tipo || '').toUpperCase() + '</div>'
+      + '<div class="cal-ev-sub">' + ctEsc(mio.orario || '') + '</div>'
+      + _calConsLinee(mio)
       + '</div>'
       + '<div class="cal-ev-acts">'
       + '<button class="cal-ev-btn" onclick="apriModificaTurnoGiorno(' + mio.id + ')" title="Modifica">✎</button>'
@@ -9521,8 +9537,10 @@ function _calIOSDetail(){
         var ini = (nome || '?').trim().charAt(0).toUpperCase();
         h += '<div class="cal-list-row">'
           + '<div class="cal-ava">' + ini + '</div>'
-          + '<div style="flex:1;min-width:0"><div class="cal-ev-title" style="font-size:13px">' + nome + '</div>'
-          + '<div class="cal-ev-sub">' + ti.label + (t.orario ? ' · ' + t.orario : '') + '</div></div>'
+          + '<div style="flex:1;min-width:0"><div class="cal-ev-title" style="font-size:13px">' + ctEsc(nome) + '</div>'
+          + '<div class="cal-ev-sub">' + ti.label + (t.orario ? ' · ' + ctEsc(t.orario) : '') + '</div>'
+          + _calConsLinee(t, true)
+          + '</div>'
           + '</div>';
       });
     });
@@ -9819,6 +9837,16 @@ function mostraGiorno(ds){
         html += '<div style="font-size:13px;font-weight:800;color:var(--txt)">'+lbl+'</div>';
         if(orario) html += '<div style="font-size:11px;color:var(--txt2);margin-left:auto">🕐 '+orario+'</div>';
         html += '</div>';
+        /* §44 — Caserma / Collega dei turni consorziati (CFR. dettaglio giorno) */
+        var _consTxt = '';
+        persone.forEach(function(t){
+          if(_consTxt || !_nfConsorziata(t)) return;
+          var _pz = [];
+          if(t.consorziataCaserma) _pz.push('🏛️ '+ctEsc(t.consorziataCaserma));
+          if(t.consorziataCollega) _pz.push('👮 Con: '+ctEsc(t.consorziataCollega));
+          if(_pz.length) _consTxt = _pz.join(' · ');
+        });
+        if(_consTxt) html += '<div class="cal-cons-note compact" style="margin:-4px 0 8px">'+_consTxt+'</div>';
 
         // Persone nel gruppo
         html += '<div style="display:flex;flex-wrap:wrap;gap:8px">';
@@ -9889,9 +9917,7 @@ function mostraGiorno(ds){
     mgTodoEl.innerHTML=tdHtml;
   }
 
-  // -- Aggiorna header e data nascosta --
-  var sgTit=document.getElementById('sg-tit');
-  if(sgTit) sgTit.innerHTML='📅 '+tit;
+  // -- Aggiorna header e data nascosta (§44: l'header è gestito da _iosSheetHeader)
   var sgData=document.getElementById('sg-data');
   if(sgData) sgData.value=ds;
 
@@ -9915,6 +9941,9 @@ function mostraGiorno(ds){
 /* §28.1 — Header iOS 27 della sheet giorno: giorno in maiuscoletto, data
    grande, pillola festività e Action Pill con + Turno / + Impegno /
    WhatsApp / chiudi. Inserito come primo figlio del pannello. */
+/* §44 — Header UNICO della sheet giorno: data una sola volta (17px/700) a
+   sinistra, pillola `+ Turno` (blu iOS) e chiudi a destra. Niente più doppia
+   intestazione con la vecchia barra statica `#sg-tit`. */
 function _iosSheetHeader(ds){
   var sheet = document.getElementById('sheet-giorno');
   if(!sheet) return;
@@ -9926,20 +9955,14 @@ function _iosSheetHeader(ds){
   var gN = ['Domenica','Lunedì','Martedì','Mercoledì','Giovedì','Venerdì','Sabato'];
   var mN = ['Gennaio','Febbraio','Marzo','Aprile','Maggio','Giugno','Luglio','Agosto','Settembre','Ottobre','Novembre','Dicembre'];
   var fest = (typeof getNomeFestivo === 'function') ? getNomeFestivo(ds) : null;
-  var waIco = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">'
-    + '<path d="M12 3a9 9 0 0 0-7.7 13.6L3 21l4.5-1.3A9 9 0 1 0 12 3z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'
-    + '<path d="M8.5 9c0 3 2.5 5.5 5.5 5.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
   var html = '<div class="ios-sheet-head">'
-    + '<div style="min-width:0">'
-    + '<div class="ios-sheet-wd">' + gN[d.getDay()] + '</div>'
-    + '<div class="ios-sheet-date">' + d.getDate() + ' ' + mN[d.getMonth()] + ' ' + d.getFullYear() + '</div>'
-    + (fest ? '<div class="ios-sheet-fest">🎉 ' + fest + '</div>' : '')
+    + '<div class="ios-sheet-titles">'
+    +   '<div class="ios-sheet-date">' + gN[d.getDay()] + ' ' + d.getDate() + ' ' + mN[d.getMonth()] + '</div>'
+    +   (fest ? '<div class="ios-sheet-fest">🎉 ' + ctEsc(fest) + '</div>' : '')
     + '</div>'
     + '<div class="ios-sheet-acts">'
-    + '<button class="ios-sheet-btn" onclick="chiudiSheetGiorno();apriNuovoTurno(\'' + ds + '\')" title="Nuovo turno" aria-label="Nuovo turno">+</button>'
-    + '<button class="ios-sheet-btn" onclick="chiudiSheetGiorno();apriAgenda()" title="Nuovo impegno" aria-label="Nuovo impegno">🗓</button>'
-    + '<button class="ios-sheet-btn" onclick="condividiTurniWA()" title="Condividi" aria-label="Condividi">' + waIco + '</button>'
-    + '<button class="ios-sheet-btn close" onclick="chiudiSheetGiorno()" title="Chiudi" aria-label="Chiudi">✕</button>'
+    +   '<button class="ios-sheet-pill" onclick="chiudiSheetGiorno();apriNuovoTurno(\'' + ds + '\')">+ Turno</button>'
+    +   '<button class="ios-sheet-btn close" onclick="chiudiSheetGiorno()" title="Chiudi" aria-label="Chiudi">✕</button>'
     + '</div></div>';
   box.insertAdjacentHTML('afterbegin', html);
 }

@@ -10358,3 +10358,85 @@ html[data-motion="off"] #m-whats-new .wn-cta:active{ transform: none; }
   background: rgba(0, 137, 123, .08);
   border: 0.5px solid rgba(0, 137, 123, .30);
 }
+
+/* ══════════════════════════════════════════════════════════════════════
+   §44 · Dettaglio Giorno — header unico + Caserma/Collega consorziati
+   ══════════════════════════════════════════════════════════════════════ */
+
+/* Header del pannello integrato: data UNA volta, 17px/700; azioni a destra */
+.cal-detail-head{
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 2px 2px 10px;
+}
+.cal-detail-titles{ min-width: 0; }
+.cal-detail-date{
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.2px;
+  color: var(--txt);
+  line-height: 1.2;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.cal-detail-fest{
+  display: inline-block; margin-top: 4px;
+  padding: 2px 8px; border-radius: 999px;
+  background: rgba(255, 149, 0, .16); color: var(--ios-orange);
+  font-size: 10.5px; font-weight: 700;
+}
+.cal-detail-actions{ display: flex; gap: 6px; align-items: center; flex-shrink: 0; }
+.cal-pill-primary{
+  background: var(--ios-accent) !important;
+  color: #fff !important;
+  border-color: transparent !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .30);
+}
+
+/* Header della sheet giorno: data 17px/700 + pillola "+ Turno" + chiudi */
+.ios-sheet-head{
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px 12px;
+}
+.ios-sheet-titles{ min-width: 0; flex: 1 1 auto; }
+.ios-sheet-date{
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.2px;
+  line-height: 1.2;
+  margin-top: 0;
+  color: var(--txt);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.ios-sheet-pill{
+  height: 32px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ios-accent);
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 800;
+  cursor: pointer;
+  flex-shrink: 0;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .32);
+  appearance: none; -webkit-appearance: none;
+}
+.ios-sheet-pill:active{ transform: scale(.96); }
+
+/* Righe Caserma / Collega dei turni consorziati */
+.cal-cons-note{
+  margin-top: 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--txt2);
+  word-break: break-word;
+}
+.cal-cons-note.compact{
+  margin-top: 3px;
+  font-size: 10.8px;
+  font-weight: 600;
+  opacity: .92;
+}
