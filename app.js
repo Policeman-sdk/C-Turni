@@ -2,22 +2,20 @@
 // §41 · VERSIONE APP + CHANGELOG — unico punto da aggiornare a ogni rilascio.
 // Deve restare allineato a: `?v=` in index.html e CACHE_NAME nel SW.
 // ══════════════════════════════════════════════════════════════════════
-var CT_APP_VERSION = '5.6.0';
+var CT_APP_VERSION = '5.7.0';
 var CT_CHANGELOG = {
   version: CT_APP_VERSION,
   date: 'Novembre 2026',
   title: 'Novità in C-Turni',
   items: [
+    { icon: '✎', badge: 'Novità', title: 'Menu turni unificato anche in modifica',
+      desc: 'La matita del calendario apre le stesse 4 categorie del Nuovo Turno, con consorziati CM/CML/CP/CPL e campi Caserma/Collega.' },
+    { icon: '🩹', badge: 'Fix', title: 'Niente più flicker o sparizioni',
+      desc: 'Rendering raggruppato, nessun blur annidato e pagine senza animazioni di opacità: interfaccia stabile durante scroll e sincronizzazione.' },
     { icon: '⚙️', badge: 'Fix', title: 'Turni personalizzati',
-      desc: 'Sigla pulita (niente più prefisso custom_), contati come lavorativi e sempre visibili nel menu Nuovo Turno.' },
+      desc: 'Sigla pulita (niente prefisso custom_), contati come lavorativi e sempre visibili nei menu.' },
     { icon: '🤝', badge: 'Novità', title: 'Turni consorziati CM · CML · CP · CPL',
-      desc: 'Nuove sigle con orario dedicato e, facoltativamente, caserma e collega di servizio.' },
-    { icon: '📋', badge: 'UI', title: 'Menu "Nuovo Turno" riordinato',
-      desc: 'Quattro categorie in griglie uniformi e inserimento multi-giorno più chiaro, con conteggio dei turni.' },
-    { icon: '✨', badge: 'Novità', title: 'Aggiornamento automatico',
-      desc: 'L\'app si aggiorna da sola in background: niente più versioni vecchie in cache.' },
-    { icon: '🐷', badge: 'Fix', title: 'Salvadanaio ore & 150h studio',
-      desc: 'Riapertura libera dei mesi passati e conteggio corretto dei permessi studio.' }
+      desc: 'Orario dedicato e, facoltativamente, caserma e collega di servizio.' }
   ]
 };
 
@@ -2680,51 +2678,75 @@ window.addEventListener("DOMContentLoaded",function(){
   })();
 
   // ── Pub/Sub: aggiorna UI automaticamente quando i dati cambiano ──────────
+  // §43 — DEBOUNCE: più eventi ravvicinati (login, tab, Firestore) producono
+  // UN SOLO giro di render per frame-group, senza svuotare/riscrivere il DOM
+  // più volte di seguito (era questa la causa dei flash dell'interfaccia).
+  function _nfBatchRender(key, fn, ms){
+    window._nfBatch = window._nfBatch || {};
+    if(window._nfBatch[key]) return;
+    window._nfBatch[key] = setTimeout(function(){
+      window._nfBatch[key] = null;
+      try { fn(); } catch(e){ console.warn('[batch]', key, e && e.message); }
+    }, (ms || 90));
+  }
   // Aspetta che CDB sia pronto prima di registrare i listener
   (window.CDB ? CDB.ready : Promise.resolve()).then(function() {
     if(!window.AppState) return;
 
     // Turni aggiornati → ri-renderizza tutto ciò che dipende da ct_t
     AppState.on('change:ct_t', function() {
-      if(typeof renderTurni  === 'function') renderTurni();
-      if(typeof renderOggi   === 'function') renderOggi();
-      if(typeof stats        === 'function') stats();
-      if(typeof aggiornaWidget === 'function') {
-        var _me = lsG('ct_me', null);
-        if(_me) aggiornaWidget();
-      }
-      /* §36 — i permessi studio dipendono dai turni: rinfresca anche le ore */
-      if(typeof renderPermessiStudio === 'function') renderPermessiStudio();
-      if(typeof _nfRenderOreUI === 'function') _nfRenderOreUI();
+      _nfBatchRender('ct_t', function() {
+        if(typeof renderTurni  === 'function') renderTurni();
+        if(typeof renderOggi   === 'function') renderOggi();
+        if(typeof stats        === 'function') stats();
+        if(typeof aggiornaWidget === 'function') {
+          var _me = lsG('ct_me', null);
+          if(_me) aggiornaWidget();
+        }
+        /* §36 — i permessi studio dipendono dai turni: rinfresca anche le ore */
+        if(typeof renderPermessiStudio === 'function') renderPermessiStudio();
+        if(typeof _nfRenderOreUI === 'function') _nfRenderOreUI();
+        if(typeof renderCal === 'function') renderCal();
+      });
     });
 
     // Persone aggiornate → ri-renderizza stats e widget
     AppState.on('change:ct_p', function() {
-      if(typeof stats === 'function') stats();
+      _nfBatchRender('ct_p', function() {
+        if(typeof stats === 'function') stats();
+      });
     });
 
     // Profilo utente aggiornato → aggiorna UI header e widget
     AppState.on('change:ct_me', function(me) {
-      if(typeof aggUI === 'function') aggUI();
-      if(me && typeof aggiornaWidget === 'function') aggiornaWidget();
+      _nfBatchRender('ct_me', function() {
+        if(typeof aggUI === 'function') aggUI();
+        if(me && typeof aggiornaWidget === 'function') aggiornaWidget();
+        if(typeof aggiornaHeroCard === 'function') aggiornaHeroCard();
+      });
     });
 
     // Agenda aggiornata → ri-renderizza agenda
     AppState.on('change:ct_ag', function() {
-      if(typeof renderAgenda === 'function') renderAgenda();
+      _nfBatchRender('ct_ag', function() {
+        if(typeof renderAgenda === 'function') renderAgenda();
+      });
     });
 
-    // Sync Firebase completata → refresh completo
+    // Sync Firebase completata → refresh completo (un solo giro)
     AppState.on('sync:complete', function() {
-      /* §36/§37 — prima di ogni altro render: ore, salvadanaio e studio dal cloud */
-      if(typeof _nfRenderOreUI === 'function') _nfRenderOreUI();
-      var _me = lsG('ct_me', null);
-      if(!_me) return;
-      if(typeof aggUI            === 'function') aggUI();
-      if(typeof aggiornaWidget   === 'function') aggiornaWidget();
-      if(typeof renderTurni      === 'function') renderTurni();
-      if(typeof renderOggi       === 'function') renderOggi();
-      if(typeof stats            === 'function') stats();
+      _nfBatchRender('sync', function() {
+        /* §36/§37 — prima di ogni altro render: ore, salvadanaio e studio dal cloud */
+        if(typeof _nfRenderOreUI === 'function') _nfRenderOreUI();
+        var _me = lsG('ct_me', null);
+        if(!_me) return;
+        if(typeof aggUI            === 'function') aggUI();
+        if(typeof aggiornaWidget   === 'function') aggiornaWidget();
+        if(typeof renderTurni      === 'function') renderTurni();
+        if(typeof renderOggi       === 'function') renderOggi();
+        if(typeof stats            === 'function') stats();
+        if(typeof renderCal        === 'function') renderCal();
+      }, 120);
     });
   });
 });
@@ -7114,11 +7136,60 @@ function delTurnoCustom(id) {
   try { if(typeof renderPermessiStudio==="function") renderPermessiStudio(); } catch(e){}
 }
 
-// §42 — Sezione "I Miei Turni Personalizzati" nel modal #m-turno.
-// Renderizzata DINAMICAMENTE a ogni apertura leggendo ct_turni_custom, con
-// nome pulito, emoji e colore dell'utente. Mantiene il vecchio nome come alias.
-function _renderTurniCustomGrid(){
-  var grid = document.getElementById('mt-custom-grid');
+// ══ §42/§43 — GRIGLIA TIPI TURNO CONDIVISA (#m-turno e #m-mod-turno) ══════
+// Un'unica definizione: i due modali restano allineati al 100%.
+var _GRIGLIA_TIPI = [
+  { tit:'Turni di Servizio', items:[
+    ['mattina','M'],['ml','ML'],['pomeriggio','P'],['pl','PL'],['notte','N'],['sera','S'] ] },
+  { tit:'Turni Consorziati', cls:'mt-cons', items:[
+    ['cm','CM'],['cml','CML'],['cp','CP'],['cpl','CPL'] ] },
+  { tit:'Riposi, Licenze & Permessi', items:[
+    ['riposo','R','btn-turno-r-red'],['recupero','RR'],['ferie','L'],['licenza','LICSTU'],
+    ['studio','PSTUDIO'],['937','937'],['104','104'],['ls','LS'],['fest','FEST'],
+    ['corso','CORSO'],['esame','ESAME'],['recuperoOre','RECUPERO ORE','','RECUP.ORE'] ] },
+  { tit:'I Miei Turni Personalizzati', custom:true }
+];
+function _grigliaTipiHTML(mode){
+  var mod = (mode === 'mod');
+  return _GRIGLIA_TIPI.map(function(cat){
+    var inner;
+    if(cat.custom){
+      inner = '<div class="mt-grid" id="' + (mod ? 'mmt' : 'mt') + '-custom-grid"></div>';
+    } else {
+      inner = '<div class="mt-grid">' + cat.items.map(function(it){
+        var tipo = it[0], cod = it[1], extra = it[2] || '', lbl = it[3] || cod;
+        var call = mod
+          ? "setModTurnoTipo('" + tipo + "','" + cod + "',this)"
+          : "setTurnoRapido('" + tipo + "','" + cod + "',this)";
+        var pre = _PRESET_ORA[cod];
+        var ttl = pre ? (' title="' + cod + ' ' + pre[0] + '\u2013' + pre[1] + '"') : '';
+        return '<button type="button" data-cod="' + cod + '" class="btn-turno-r '
+          + (cat.cls || '') + ' ' + extra + '" onclick="' + call + '"' + ttl + '>' + lbl + '</button>';
+      }).join('') + '</div>';
+    }
+    return '<div class="mt-cat"><div class="mt-cat-title">' + cat.tit + '</div>' + inner + '</div>';
+  }).join('');
+}
+
+/* §43 — scrive l'HTML solo se diverso: zero flash vuoto tra due render identici. */
+function _nfSetHTML(el, html){
+  if(!el) return false;
+  try {
+    if(el.getAttribute('data-nfh') === html) return false;
+    el.innerHTML = html;
+    el.setAttribute('data-nfh', html);
+    return true;
+  } catch(e){ return false; }
+}
+
+function lsgTurniCustomSafe(){
+  try { return lsG('ct_turni_custom', []) || []; } catch(e){ return []; }
+}
+
+/* Sezione "I Miei Turni Personalizzati" per entrambi i modali. */
+function _renderTurniCustomGridFor(mode){
+  var id = (mode === 'mod') ? 'mmt-custom-grid' : 'mt-custom-grid';
+  var grid = document.getElementById(id);
   if(!grid) return;
   var TC = lsgTurniCustomSafe();
   grid.innerHTML = '';
@@ -7134,11 +7205,15 @@ function _renderTurniCustomGrid(){
     b.type = 'button';
     b.className = 'btn-turno-r mt-custom-btn';
     b.setAttribute('data-custom','1');
+    b.setAttribute('data-cod', cod);
     var _bg = (typeof _TC_COLORI !== 'undefined' && _TC_COLORI[tc.col]) ? _TC_COLORI[tc.col] : null;
     if(_bg){ b.style.background = _bg; b.style.backgroundSize = 'cover'; }
-    b.innerHTML = '<span class="mt-custom-emoji">' + (tc.emoji || '📋') + '</span><span>' + cod + '</span>';
-    b.title = (tc.nome || cod) + (tc.oraIn ? ' · ' + tc.oraIn + '–' + tc.oraFi : '');
-    b.onclick = function(){ setTurnoRapido('custom', cod, b); };
+    b.innerHTML = '<span class="mt-custom-emoji">' + (tc.emoji || '📋') + '</span><span>' + ctEsc(cod) + '</span>';
+    b.title = (tc.nome || cod) + (tc.oraIn ? ' \u00b7 ' + tc.oraIn + '\u2013' + tc.oraFi : '');
+    b.onclick = function(){
+      if(mode === 'mod') setModTurnoTipo('custom', cod, b);
+      else setTurnoRapido('custom', cod, b);
+    };
     grid.appendChild(b);
   });
   var add = document.createElement('button');
@@ -7149,12 +7224,47 @@ function _renderTurniCustomGrid(){
   add.onclick = function(){ apriTurniCustom(); };
   grid.appendChild(add);
 }
-function lsgTurniCustomSafe(){
-  try { return lsG('ct_turni_custom', []) || []; } catch(e){ return []; }
+function _renderTurniCustomGrid(){ _renderTurniCustomGridFor('nuovo'); }
+
+/* Renderizza l'intera griglia (4 categorie + personalizzati) nel box indicato. */
+function _renderGrigliaTipi(boxId, mode){
+  var box = document.getElementById(boxId);
+  if(!box) return;
+  _nfSetHTML(box, _grigliaTipiHTML(mode));
+  _renderTurniCustomGridFor(mode);
 }
-// Alias storico: tutti i punti che lo chiamavano restano validi e aggiornano la griglia.
+
+/* Preseleziona il bottone del turno corrente (custom/consorziato inclusi). */
+function _nfSelTipoBottone(scopeId, codice, tipo){
+  var scope = document.getElementById(scopeId);
+  if(!scope) return;
+  var cod = _nfCodPulito(codice).toUpperCase();
+  scope.querySelectorAll('.btn-turno-r').forEach(function(b){ b.classList.remove('sel'); });
+  var hit = null;
+  if(cod){
+    scope.querySelectorAll('.btn-turno-r[data-cod]').forEach(function(b){
+      if(!hit && String(b.getAttribute('data-cod')).toUpperCase() === cod) hit = b;
+    });
+  }
+  if(!hit && tipo){
+    var map = {mattina:'M',ml:'ML',pomeriggio:'P',pl:'PL',notte:'N',sera:'S',riposo:'R',
+      recupero:'RR',ferie:'L','104':'104','937':'937',licenza:'LICSTU',studio:'PSTUDIO',
+      esame:'ESAME',ls:'LS',fest:'FEST',corso:'CORSO',permesso:'PERM',
+      cm:'CM',cml:'CML',cp:'CP',cpl:'CPL'};
+    var c2 = map[tipo];
+    if(c2){
+      scope.querySelectorAll('.btn-turno-r[data-cod]').forEach(function(b){
+        if(!hit && b.getAttribute('data-cod') === c2) hit = b;
+      });
+    }
+  }
+  if(hit) hit.classList.add('sel');
+}
+
+// Alias storico: tutti i punti che lo chiamavano restano validi e aggiornano le griglie.
 function _aggiungiOpzioniCustomAlSelect(){
-  try { _renderTurniCustomGrid(); } catch(e){}
+  try { _renderGrigliaTipi('mt-griglia-tipi','nuovo'); } catch(e){}
+  try { _renderGrigliaTipi('mmt-griglia-tipi','mod'); } catch(e){}
 }
 
 // Apre il modal turni custom e carica la lista
@@ -13991,20 +14101,20 @@ function apriModTurno(id) {
   var t = T.find(function(x){ return x.id === id; });
   if (!t) return;
   document.getElementById('mmt-id').value = id;
-  // Imposta tipo via button grid
+  // §43 — griglia categorizzata condivisa + preselezione del turno corrente
   var tipo = t.tipo || 'mattina';
+  var cod  = _nfCodPulito(t.codice) || '';
+  try { _renderGrigliaTipi('mmt-griglia-tipi', 'mod'); } catch(e){}
   document.getElementById('mmt-tipo').value = tipo;
-  var codiceEl=document.getElementById('mmt-codice');if(codiceEl)codiceEl.value=t.codice||'';
-  // Evidenzia il bottone corretto
-  document.querySelectorAll('#m-mod-turno .btn-turno-r').forEach(function(b){ b.classList.remove('sel'); });
-  // Mappa tipo ? codice bottone
-  var tipoMap = {mattina:'M',ml:'ML',pomeriggio:'P',pl:'PL',notte:'N',sera:'S',riposo:'R',recupero:'RR',ferie:'L','104':'104','937':'937',licenza:'LICSTU',studio:'PSTUDIO',esame:'ESAME',ls:'LS',fest:'FEST',permesso:'PERM',corso:'CORSO'};
-  var cod = t.codice || tipoMap[tipo];
-  if(cod) {
-    document.querySelectorAll('#m-mod-turno .btn-turno-r').forEach(function(b){
-      if(b.textContent.trim() === cod) b.classList.add('sel');
-    });
-  }
+  var codiceEl=document.getElementById('mmt-codice'); if(codiceEl) codiceEl.value = cod;
+  try { _nfSelTipoBottone('mmt-griglia-tipi', cod, tipo); } catch(e){}
+  // §43 — Caserma / Collega se il turno è già consorziato
+  var consBox = document.getElementById('mmt-consorziata-box');
+  var consCas = document.getElementById('mmt-cons-caserma');
+  var consCol = document.getElementById('mmt-cons-collega');
+  if(consCas) consCas.value = t.consorziataCaserma || '';
+  if(consCol) consCol.value = t.consorziataCollega || '';
+  try { _nfMostraConsorziataFor('mmt', _nfConsorziata(t) ? (cod || tipo) : ''); } catch(e){}
   // Imposta orario
   var orario = t.orario || '';
   var parts = orario.split('-');
@@ -14027,23 +14137,34 @@ function apriModTurno(id) {
   openM('m-mod-turno');
 }
 
-// Seleziona tipo turno nel modal modifica
+// Seleziona tipo turno nel modal modifica (§43 — consorziati, custom e lavorativo)
 function setModTurnoTipo(tipo, codice, btn) {
+  codice = _nfCodPulito(codice);
   document.getElementById('mmt-tipo').value = tipo;
   var codiceEl=document.getElementById('mmt-codice');if(codiceEl)codiceEl.value=codice||'';
   document.querySelectorAll('#m-mod-turno .btn-turno-r').forEach(function(b){ b.classList.remove('sel'); });
   if(btn) btn.classList.add('sel');
-  // Aggiorna SEMPRE orario con preset quando si cambia tipo
+  /* §43 — caserma/collega solo per i consorziati */
+  try { _nfMostraConsorziataFor('mmt', codice); } catch(e){}
+  // Aggiorna SEMPRE l'orario: preset, consorziate o definizione del personalizzato
   var inHid = document.getElementById('mmt-ora-in');
   var fiHid = document.getElementById('mmt-ora-fi');
   var inLbl = document.getElementById('mmt-ora-in-btn-lbl');
   var fiLbl = document.getElementById('mmt-ora-fi-btn-lbl');
-  var preset = getOrariPreset()[tipo === 'ml' ? 'ml' : tipo === 'pl' ? 'pl' : tipo];
-  if(preset) {
-    if(inHid) inHid.value = preset.in;
-    if(fiHid) fiHid.value = preset.out;
-    if(inLbl) { inLbl.textContent = preset.in; inLbl.style.color = 'var(--txt)'; }
-    if(fiLbl) { fiLbl.textContent = preset.out; fiLbl.style.color = 'var(--txt)'; }
+  var pre = _PRESET_ORA[codice];
+  if(tipo === 'custom' && codice){
+    var _tcM = _tcFindByCodice(codice);
+    if(_tcM) pre = [_tcM.oraIn || '', _tcM.oraFi || ''];
+  }
+  if(!pre){
+    var pz = getOrariPreset()[tipo === 'ml' ? 'ml' : tipo === 'pl' ? 'pl' : tipo];
+    if(pz) pre = [pz.in, pz.out];
+  }
+  if(pre && pre[0] && pre[1]) {
+    if(inHid) inHid.value = pre[0];
+    if(fiHid) fiHid.value = pre[1];
+    if(inLbl) { inLbl.textContent = pre[0]; inLbl.style.color = 'var(--txt)'; }
+    if(fiLbl) { fiLbl.textContent = pre[1]; fiLbl.style.color = 'var(--txt)'; }
   }
 }
 
@@ -14058,9 +14179,24 @@ function salvaModTurno() {
   if(!_turnoOriginale){toast('Turno non trovato','err');return;}
   var tipoToCod = {mattina:'M',ml:'ML',pomeriggio:'P',pl:'PL',notte:'N',sera:'S',
     riposo:'R',recupero:'RR',ferie:'L','104':'104','937':'937',licenza:'LICSTU',studio:'PSTUDIO',
-    esame:'ESAME',ls:'LS',fest:'FEST',permesso:'PERM',corso:'CORSO',obbm:'OBBM',obbp:'OBBP'};
+    esame:'ESAME',ls:'LS',fest:'FEST',permesso:'PERM',corso:'CORSO',obbm:'OBBM',obbp:'OBBP',
+    cm:'CM',cml:'CML',cp:'CP',cpl:'CPL'};
   var aggiornato=Object.assign({},_turnoOriginale,{tipo:nuovoTipo,orario:orario,note:document.getElementById('mmt-note').value.trim(),categoria_evento:_TIPI_PERSONALE.indexOf(nuovoTipo)!==-1?'personale':'servizio'});
-  aggiornato.codice=(document.getElementById('mmt-codice')||{}).value||tipoToCod[nuovoTipo]||aggiornato.codice;
+  /* §42/§43 — sigla pulita + flag lavorativo + dati consorziati */
+  var _codModSave = _nfCodPulito((document.getElementById('mmt-codice')||{}).value) || tipoToCod[nuovoTipo] || _nfCodPulito(aggiornato.codice);
+  aggiornato.codice = _codModSave || null;
+  var _tcMod = (nuovoTipo === 'custom') ? _tcFindByCodice(_codModSave) : null;
+  if(nuovoTipo === 'custom') aggiornato.lavorativo = (_tcMod && _tcMod.lavorativo === false) ? false : true;
+  else aggiornato.lavorativo = _turnoLavorativo({ tipo: nuovoTipo, codice: aggiornato.codice });
+  if(_nfConsorziata(aggiornato)){
+    var _casM = String((document.getElementById('mmt-cons-caserma')||{}).value || '').trim();
+    var _colM = String((document.getElementById('mmt-cons-collega')||{}).value || '').trim();
+    if(_casM) aggiornato.consorziataCaserma = _casM; else delete aggiornato.consorziataCaserma;
+    if(_colM) aggiornato.consorziataCollega = _colM; else delete aggiornato.consorziataCollega;
+  } else {
+    delete aggiornato.consorziataCaserma;
+    delete aggiornato.consorziataCollega;
+  }
   if(nuovoTipo==='studio' && _turnoOriginale && _studioIsMyPid(_turnoOriginale.pid,lsG('ct_me',null))){
     var _sim=T.map(function(x){return x.id===id?aggiornato:x;});
     var _annoStudio=parseInt((_turnoOriginale.data||'').slice(0,4),10), _saldoStudio=getPermessoStudioSummary(_annoStudio,_sim);
@@ -14074,6 +14210,7 @@ function salvaModTurno() {
   if(window.FirebaseModule) window.FirebaseModule.saveTurni(T);
   closeM('m-mod-turno');
   renderTurni(); aggiornaWidget(); renderDash(); renderOggi(); renderPermessiStudio();
+  if(typeof aggiornaHeroCard === 'function') aggiornaHeroCard();      // §43 subito in Dashboard
   if(typeof renderCal === 'function') renderCal();
   checkFestivoTurno(aggiornato);
   // Aggiorna anche il sheet del giorno se aperto
@@ -14355,6 +14492,9 @@ document.addEventListener('DOMContentLoaded', function(){
     var _n = _nfMigraCodiciCustom();
     if(_n) console.log('[§42] codici turno normalizzati:', _n);
   } catch(e){}
+  /* §43 — griglie tipi turno pronte per entrambi i modali */
+  try { _renderGrigliaTipi('mt-griglia-tipi', 'nuovo'); } catch(e){}
+  try { _renderGrigliaTipi('mmt-griglia-tipi', 'mod'); } catch(e){}
 });
 
 // ---- GUIDA INTERATTIVA ----
@@ -14643,8 +14783,8 @@ function openM(id) {
     }
     if (id === 'm-turno') {
         _aggiornaPersBtnLabel();
-        _aggiungiOpzioniCustomAlSelect();   // §42 — griglia custom sempre fresca
-        if(typeof _renderTurniCustomGrid === 'function') _renderTurniCustomGrid();
+        /* §43 — griglia categorizzata condivisa (4 categorie + personalizzati) */
+        try { _renderGrigliaTipi('mt-griglia-tipi', 'nuovo'); } catch(e){}
         var _dtInp = document.getElementById('mt-data');
         var _dtLbl = document.getElementById('mt-data-btn-lbl');
         if(_dtInp && !_dtInp.value) {
@@ -14658,27 +14798,12 @@ function openM(id) {
         if(typeof _turniMultiPreview === 'function')  _turniMultiPreview();
     }
     if (id === 'm-mod-turno') {
-        // Aggiungi bottoni turni custom al modal modifica
-        document.querySelectorAll('#m-mod-turno .btn-turno-r[data-custom]').forEach(function(b){ b.remove(); });
-        var TC = lsG('ct_turni_custom', []);
-        if(TC.length) {
-          var lastRow = document.querySelector('#m-mod-turno .btn-turno-r:last-of-type');
-          if(lastRow && lastRow.parentElement) {
-            var customRow = document.createElement('div');
-            customRow.style.cssText = 'display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:4px';
-            TC.forEach(function(tc){
-              var b = document.createElement('button');
-              b.type = 'button';
-              b.className = 'btn-turno-r';
-              b.setAttribute('data-custom','1');
-              b.textContent = (tc.emoji||'\uD83D\uDCCC')+' '+tc.codice;
-              b.title = tc.nome;
-              b.onclick = function(){ setModTurnoTipo('custom', _nfCodPulito(tc.codice), b); };
-              customRow.appendChild(b);
-            });
-            lastRow.parentElement.appendChild(customRow);
-          }
-        }
+        /* §43 — stessa griglia categorizzata di #m-turno (4 categorie + custom) */
+        try { _renderGrigliaTipi('mmt-griglia-tipi', 'mod'); } catch(e){}
+        var _codMod = (document.getElementById('mmt-codice') || {}).value || '';
+        var _tipoMod = (document.getElementById('mmt-tipo') || {}).value || '';
+        try { _nfSelTipoBottone('mmt-griglia-tipi', _codMod, _tipoMod); } catch(e){}
+        try { _nfMostraConsorziataFor('mmt', _codMod); } catch(e){}
     }
     if (id === 'm-scadenza') {
         var scDataEl = document.getElementById('sc-data'); if(scDataEl) scDataEl.value = '';
@@ -15208,16 +15333,18 @@ function setTurnoRapido(tipo, codice, btn) {
     if(typeof _turniMultiPreview === 'function') _turniMultiPreview();
 }
 
-/* §42 — mostra/nasconde i campi facoltativi Caserma e Collega (CM/CML/CP/CPL) */
-function _nfMostraConsorziata(codice){
-  var box = document.getElementById('mt-consorziata-box');
+/* §43 — mostra/nasconde i campi facoltativi Caserma e Collega (CM/CML/CP/CPL)
+   per entrambi i modali (prefix 'mt' = nuovo turno, 'mmt' = modifica). */
+function _nfMostraConsorziataFor(prefix, codice){
+  var box = document.getElementById(prefix + '-consorziata-box');
   if(!box) return;
   var c = _nfCodPulito(codice).toUpperCase();
   var isC = ['CM','CML','CP','CPL'].indexOf(c) !== -1;
   box.style.display = isC ? '' : 'none';
-  var l = document.getElementById('mt-cons-lbl');
-  if(l) l.textContent = isC ? ('Turno consorziato ' + c + ' · Caserma e collega (facoltativo)') : '';
+  var l = document.getElementById(prefix + '-cons-lbl');
+  if(l) l.textContent = isC ? ('Turno consorziato ' + c + ' \u00b7 Caserma e collega (facoltativo)') : '';
 }
+function _nfMostraConsorziata(codice){ _nfMostraConsorziataFor('mt', codice); }
 
 function popolaSelectPersone() {
     var sel = document.getElementById('mt-pers-sel'); if (!sel) return;

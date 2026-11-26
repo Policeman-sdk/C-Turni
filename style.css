@@ -10249,3 +10249,112 @@ html[data-motion="off"] #m-whats-new .wn-cta:active{ transform: none; }
   font-size: 10.5px; font-weight: 700;
   max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
+
+/* ══════════════════════════════════════════════════════════════════════
+   §43 · ANTI-FLICKER / ANTI-SPARIZIONE UI (Android Chrome + iOS WebKit)
+   Regole finali e "hard": niente blur annidati, niente animazioni opacity
+   sulle pagine, layer stabili per le superfici fixed.
+   ══════════════════════════════════════════════════════════════════════ */
+
+/* 1 · Nessun `backdrop-filter` annidato dentro un contenitore già filtrato.
+       (due blur in catena vengono ricomposti a ogni frame → flicker) */
+#notif-drawer .noti,
+#notif-drawer .nf-noti-item,
+.modal .mbox .mhd,
+.modal .mbox .mfoo,
+.modal .mbox .ios-sec-head,
+#bottom-nav .bn-item,
+#bottom-nav .bn-ico,
+#bottom-nav .nav-fab,
+#hero-card .hero-meteo-pill,
+#hero-card .hero-live-pill,
+#hero-card .hero-cons-badge,
+.m3-card .m3-row,
+.m3-list-group .m3-row,
+.wdg-wrap .wdg-inner{
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* 2 · Nessuna animazione con opacity:0 sulle pagine: al cambio tab il contenuto
+       deve apparire subito (l'animazione pgIn lasciava il layer "vuoto"). */
+.pag, .pag.on{
+  animation: none !important;
+  -webkit-animation: none !important;
+}
+.pag.on{ opacity: 1 !important; }
+
+/* 3 · Layer stabili per le superfici fixed/glass che "sparivano" durante lo
+       scroll su WebKit: promozione senza creare containing block per i figli
+       position:fixed (nessun transform/filter/contain sui contenitori). */
+.hdr,
+#bottom-nav,
+#notif-drawer,
+.modal .mbox,
+#hero-card{
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+}
+
+/* 4 · Sicurezza: nessun `contain`/`will-change` sui contenitori di scroll e
+       sulle pagine (causa layer persi e fixed mal posizionati). */
+.cont, .body, #pg-app, .pag, .pag.on{
+  contain: none !important;
+  will-change: auto !important;
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   §43 · Griglia tipi turno anche in #m-mod-turno (stessi stili di #m-turno)
+   ══════════════════════════════════════════════════════════════════════ */
+:is(#m-turno, #m-mod-turno) .mt-cat{ margin-bottom: 10px; }
+:is(#m-turno, #m-mod-turno) .mt-cat:last-of-type{ margin-bottom: 2px; }
+:is(#m-turno, #m-mod-turno) .mt-cat-title{
+  font-size: 10.5px; font-weight: 800; text-transform: uppercase;
+  letter-spacing: .6px; color: var(--txt2);
+  margin: 0 2px 6px;
+}
+:is(#m-turno, #m-mod-turno) .mt-grid{
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+:is(#m-turno, #m-mod-turno) .mt-grid .btn-turno-r{
+  min-height: 44px;
+  padding: 6px 4px;
+  display: flex; align-items: center; justify-content: center; gap: 4px;
+  font-size: 12px; font-weight: 800; letter-spacing: .2px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+:is(#m-turno, #m-mod-turno) .mt-grid .btn-turno-r.mt-cons{
+  background: rgba(0, 137, 123, .14);
+  border-color: rgba(0, 137, 123, .42);
+  color: var(--txt);
+}
+:is(#m-turno, #m-mod-turno) .mt-grid .btn-turno-r.mt-cons.sel{
+  border-color: var(--ios-accent);
+  background: rgba(0, 137, 123, .26);
+}
+:is(#m-turno, #m-mod-turno) .mt-custom-btn{ flex-direction: column; gap: 2px; font-size: 11px; }
+:is(#m-turno, #m-mod-turno) .mt-custom-emoji{ font-size: 14px; line-height: 1; }
+:is(#m-turno, #m-mod-turno) .mt-custom-add{
+  font-size: 18px; font-weight: 700; color: var(--ios-accent);
+  background: var(--glass-bg-subtle) !important;
+  border: 1px dashed var(--glass-border) !important;
+}
+:is(#m-turno, #m-mod-turno) .mt-custom-empty{
+  grid-column: 1 / -1;
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  font-size: 11.5px; color: var(--txt2);
+}
+:is(#m-turno, #m-mod-turno) .mt-custom-new{
+  border: 0; border-radius: 999px; padding: 5px 12px;
+  background: var(--ios-accent); color: #fff;
+  font-size: 11.5px; font-weight: 800; cursor: pointer;
+}
+:is(#m-turno, #m-mod-turno) .mt-cons-box{
+  display: grid; gap: 8px;
+  margin-top: 4px; padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(0, 137, 123, .08);
+  border: 0.5px solid rgba(0, 137, 123, .30);
+}
