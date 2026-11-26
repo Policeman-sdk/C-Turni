@@ -10177,3 +10177,75 @@ html[data-motion="off"] #m-whats-new .wn-cta:active{ transform: none; }
   flex-shrink: 0;
   appearance: none; -webkit-appearance: none;
 }
+
+/* ══════════════════════════════════════════════════════════════════════
+   §42 · Modale "Nuovo Turno" — categorie in griglie uniformi (zero buchi),
+   turni consorziati (CM/CML/CP/CPL) con caserma/collega, turni personalizzati.
+   ══════════════════════════════════════════════════════════════════════ */
+#m-turno .mt-cat{ margin-bottom: 10px; }
+#m-turno .mt-cat:last-of-type{ margin-bottom: 2px; }
+#m-turno .mt-cat-title{
+  font-size: 10.5px; font-weight: 800; text-transform: uppercase;
+  letter-spacing: .6px; color: var(--txt2);
+  margin: 0 2px 6px;
+}
+#m-turno .mt-grid{
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+/* Nessun buco: le celle restano quadrate e allineate anche con sigle lunghe */
+#m-turno .mt-grid .btn-turno-r{
+  min-height: 44px;
+  padding: 6px 4px;
+  display: flex; align-items: center; justify-content: center; gap: 4px;
+  font-size: 12px; font-weight: 800; letter-spacing: .2px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+/* Turni consorziati: tinta dedicata */
+#m-turno .mt-grid .btn-turno-r.mt-cons{
+  background: rgba(0, 137, 123, .14);
+  border-color: rgba(0, 137, 123, .42);
+  color: var(--txt);
+}
+#m-turno .mt-grid .btn-turno-r.mt-cons.sel{
+  border-color: var(--ios-accent);
+  background: rgba(0, 137, 123, .26);
+}
+/* Personalizzati: emoji + sigla, colore dell'utente */
+#m-turno .mt-custom-btn{ flex-direction: column; gap: 2px; font-size: 11px; }
+#m-turno .mt-custom-emoji{ font-size: 14px; line-height: 1; }
+#m-turno .mt-custom-add{
+  font-size: 18px; font-weight: 700; color: var(--ios-accent);
+  background: var(--glass-bg-subtle) !important;
+  border: 1px dashed var(--glass-border) !important;
+}
+#m-turno .mt-custom-empty{
+  grid-column: 1 / -1;
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  font-size: 11.5px; color: var(--txt2);
+}
+#m-turno .mt-custom-new{
+  border: 0; border-radius: 999px; padding: 5px 12px;
+  background: var(--ios-accent); color: #fff;
+  font-size: 11.5px; font-weight: 800; cursor: pointer;
+}
+/* Caserma / Collega (turni consorziati) */
+#m-turno .mt-cons-box{
+  display: grid; gap: 8px;
+  margin-top: 4px; padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(0, 137, 123, .08);
+  border: 0.5px solid rgba(0, 137, 123, .30);
+}
+/* Badge consorziata su Hero Card */
+.hero-cons-badge{
+  display: inline-block;
+  margin-top: 8px; padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--glass-bg-subtle);
+  border: 0.5px solid var(--glass-border);
+  color: var(--txt2);
+  font-size: 10.5px; font-weight: 700;
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}

@@ -4,14 +4,14 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no,viewport-fit=cover,interactive-widget=resizes-content">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>C-TURNI v5.5.0</title>
+<title>C-TURNI v5.6.0</title>
 <link rel="manifest" href="manifest.json">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="C-Turni">
 <meta name="theme-color" content="#0d1b2a" id="theme-color-meta">
 <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%230d1b2a'/%3E%3Cpolygon points='50,12 56,32 76,32 60,44 66,64 50,52 34,64 40,44 24,32 44,32' fill='%23c8a84b'/%3E%3Ctext x='50' y='88' text-anchor='middle' font-size='28' font-weight='900' font-family='Arial,sans-serif' fill='%23ffffff' letter-spacing='2'%3ECT%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=5.5.0">
+<link rel="stylesheet" href="style.css?v=5.6.0">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 </head>
 <body>
@@ -608,6 +608,7 @@
             </div>
             <div class="hero-divider"></div>
             <div class="hero-live-pill" id="hero-live-pill">Giornata libera</div>
+        <div class="hero-cons-badge" id="hero-cons-badge" style="display:none"></div>
             <div class="hero-meteo-detail-row" aria-hidden="true" style="display:none">
               <span id="hero-meteo-desc">—</span>
               <span>💧<span id="hero-meteo-umi">—</span>%</span>
@@ -1610,7 +1611,7 @@
           </div>
           <div class="m3-row tap" onclick="apriWhatsNew()">
             <div class="m3-row-ico" style="background:rgba(41,121,255,.12)">🛠</div>
-            <div class="m3-row-body"><div class="m3-row-title">Versione</div><div class="m3-row-sub" id="imp-ver-sub">C-TURNI v5.5.0 — Emanuele Di Leo</div></div>
+            <div class="m3-row-body"><div class="m3-row-title">Versione</div><div class="m3-row-sub" id="imp-ver-sub">C-TURNI v5.6.0 — Emanuele Di Leo</div></div>
             <div class="m3-row-right">›</div>
           </div>
           <div class="m3-row tap" onclick="_nfControllaAggiornamenti()" style="border-top:1px solid var(--border)">
@@ -2264,34 +2265,62 @@
       </div>
     </div>
 
-    <!-- Tipo Turno — bottoni rapidi (già in-app, ottimo) -->
+    <!-- Tipo Turno — 4 categorie ordinate in griglie uniformi (§42) -->
     <div class="fg" style="margin-bottom:0">
       <label>Tipo Turno</label>
-      <div style="display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-bottom:6px">
-        <button type="button" class="btn-turno-r" onclick="setTurnoRapido('mattina','M',this)">M</button>
-        <button type="button" class="btn-turno-r" onclick="setTurnoRapido('ml','ML',this)">ML</button>
-        <button type="button" class="btn-turno-r" onclick="setTurnoRapido('pomeriggio','P',this)">P</button>
-        <button type="button" class="btn-turno-r" onclick="setTurnoRapido('pl','PL',this)">PL</button>
-        <button type="button" class="btn-turno-r" onclick="setTurnoRapido('notte','N',this)">N</button>
-        <button type="button" class="btn-turno-r" onclick="setTurnoRapido('sera','S',this)">S</button>
+
+      <div class="mt-cat">
+        <div class="mt-cat-title">Turni di Servizio</div>
+        <div class="mt-grid">
+          <button type="button" class="btn-turno-r" onclick="setTurnoRapido('mattina','M',this)">M</button>
+          <button type="button" class="btn-turno-r" onclick="setTurnoRapido('ml','ML',this)">ML</button>
+          <button type="button" class="btn-turno-r" onclick="setTurnoRapido('pomeriggio','P',this)">P</button>
+          <button type="button" class="btn-turno-r" onclick="setTurnoRapido('pl','PL',this)">PL</button>
+          <button type="button" class="btn-turno-r" onclick="setTurnoRapido('notte','N',this)">N</button>
+          <button type="button" class="btn-turno-r" onclick="setTurnoRapido('sera','S',this)">S</button>
+        </div>
       </div>
-      <div style="display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-bottom:6px">
-        <button type="button" class="btn-turno-r btn-turno-r-red" onclick="setTurnoRapido('riposo','R',this)">R</button>
-        <button type="button" class="btn-turno-r" onclick="setTurnoRapido('recupero','RR',this)">RR</button>
-        <button type="button" class="btn-turno-r" onclick="setTurnoRapido('recupero','2',this)" title="Consuma il recupero festivo disponibile più vecchio">2</button>
-        <button type="button" class="btn-turno-r" onclick="setTurnoRapido('ferie','L',this)">L</button>
-        <button type="button" class="btn-turno-r" onclick="setTurnoRapido('104','104',this)">104</button>
-        <button type="button" class="btn-turno-r" onclick="setTurnoRapido('937','937',this)">937</button>
-        <button type="button" class="btn-turno-r" onclick="setTurnoRapido('obbm','OBBM',this)" style="background:rgba(255,159,67,.15);border-color:rgba(255,159,67,.4)">OBBM</button>
+
+      <div class="mt-cat">
+        <div class="mt-cat-title">Turni Consorziati</div>
+        <div class="mt-grid">
+          <button type="button" class="btn-turno-r mt-cons" onclick="setTurnoRapido('cm','CM',this)" title="Consorziata mattina 07:00-13:00">CM</button>
+          <button type="button" class="btn-turno-r mt-cons" onclick="setTurnoRapido('cml','CML',this)" title="Consorziata mattina lunga 08:00-14:00">CML</button>
+          <button type="button" class="btn-turno-r mt-cons" onclick="setTurnoRapido('cp','CP',this)" title="Consorziata pomeriggio 13:00-19:00">CP</button>
+          <button type="button" class="btn-turno-r mt-cons" onclick="setTurnoRapido('cpl','CPL',this)" title="Consorziata pomeriggio lungo 14:00-20:00">CPL</button>
+        </div>
       </div>
-      <div style="display:grid;grid-template-columns:repeat(6,1fr);gap:6px">
-        <button type="button" class="btn-turno-r" onclick="setTurnoRapido('licenza','LICSTU',this)">LICSTU</button>
-        <button type="button" class="btn-turno-r" onclick="setTurnoRapido('esame','ESAME',this)">ESAME</button>
-        <button type="button" class="btn-turno-r" onclick="setTurnoRapido('ls','LS',this)">LS</button>
-        <button type="button" class="btn-turno-r" onclick="setTurnoRapido('fest','FEST',this)">FEST</button>
-        <button type="button" class="btn-turno-r" onclick="setTurnoRapido('obbp','OBBP',this)" style="background:rgba(79,158,255,.15);border-color:rgba(79,158,255,.4)">OBBP</button>
-        <button type="button" class="btn-turno-r" onclick="setTurnoRapido('studio','PSTUDIO',this)" title="Permesso studio: 6 ore">PSTUDIO</button>
+
+      <div class="mt-cat">
+        <div class="mt-cat-title">Riposi, Licenze &amp; Permessi</div>
+        <div class="mt-grid">
+          <button type="button" class="btn-turno-r btn-turno-r-red" onclick="setTurnoRapido('riposo','R',this)">R</button>
+          <button type="button" class="btn-turno-r" onclick="setTurnoRapido('recupero','RR',this)">RR</button>
+          <button type="button" class="btn-turno-r" onclick="setTurnoRapido('ferie','L',this)">L</button>
+          <button type="button" class="btn-turno-r" onclick="setTurnoRapido('licenza','LICSTU',this)">LICSTU</button>
+          <button type="button" class="btn-turno-r" onclick="setTurnoRapido('studio','PSTUDIO',this)" title="Permesso studio: 6 ore">PSTUDIO</button>
+          <button type="button" class="btn-turno-r" onclick="setTurnoRapido('937','937',this)">937</button>
+          <button type="button" class="btn-turno-r" onclick="setTurnoRapido('104','104',this)">104</button>
+          <button type="button" class="btn-turno-r" onclick="setTurnoRapido('ls','LS',this)">LS</button>
+          <button type="button" class="btn-turno-r" onclick="setTurnoRapido('fest','FEST',this)">FEST</button>
+          <button type="button" class="btn-turno-r" onclick="setTurnoRapido('corso','CORSO',this)">CORSO</button>
+          <button type="button" class="btn-turno-r" onclick="setTurnoRapido('esame','ESAME',this)">ESAME</button>
+          <button type="button" class="btn-turno-r" onclick="setTurnoRapido('recuperoOre','RECUPERO ORE',this)" title="Giorno di recupero ore">RECUP.ORE</button>
+        </div>
       </div>
+
+      <div class="mt-cat">
+        <div class="mt-cat-title">I Miei Turni Personalizzati</div>
+        <div class="mt-grid" id="mt-custom-grid"></div>
+      </div>
+
+      <!-- Caserma / Collega esterno (solo turni consorziati, facoltativo) -->
+      <div id="mt-consorziata-box" class="mt-cons-box" style="display:none">
+        <div class="mt-cat-title" id="mt-cons-lbl">Turno consorziato · Caserma e collega (facoltativo)</div>
+        <input type="text" class="fc" id="mt-cons-caserma" placeholder="Caserma / reparto consorziato (es. Stazione CC Cogoleto)" autocomplete="off">
+        <input type="text" class="fc" id="mt-cons-collega" placeholder="Collega di servizio (anche di altra caserma)" autocomplete="off">
+      </div>
+
       <input type="hidden" id="mt-tipo" value="">
     </div>
 
@@ -2672,7 +2701,7 @@ Seleziona i fogli Excel che vuoi importare. I fogli non selezionati verranno ign
   <div class="mbox wn-box">
     <div class="mhan"></div>
     <div class="wn-head">
-      <div class="wn-ver-pill" id="wn-ver">v5.5.0</div>
+      <div class="wn-ver-pill" id="wn-ver">v5.6.0</div>
       <div class="wn-title" id="wn-title">Novità in C-Turni</div>
       <div class="wn-date" id="wn-date">Novembre 2026</div>
     </div>
@@ -2700,7 +2729,7 @@ Seleziona i fogli Excel che vuoi importare. I fogli non selezionati verranno ign
     <!-- Motto -->
     <div id="egg-motto" style="text-align:center;font-size:11px;color:rgba(255,255,255,.6);font-style:italic;padding:0 20px 10px">«Nei Secoli Fedele»</div>
     <!-- Versione -->
-    <div style="text-align:center;font-size:10px;color:rgba(212,175,55,.7);padding-bottom:14px;letter-spacing:2px">C-TURNI v5.5.0</div>
+    <div style="text-align:center;font-size:10px;color:rgba(212,175,55,.7);padding-bottom:14px;letter-spacing:2px">C-TURNI v5.6.0</div>
     <div class="mfoo" style="background:rgba(0,0,0,.3);border-top:1px solid rgba(212,175,55,.2)">
       <button class="btn btn-g btn-sm" onclick="closeM('m-egg');document.body.style.overflow=''" style="width:100%">✕ Chiudi</button>
     </div>
@@ -2910,8 +2939,8 @@ function chiudiSheetGiorno() {
 <script src="state.js?v=1.0.0"></script>
 <script src="biometric.js?v=1.0.0"></script>
 <script src="Game/carabiniere-runner.js?v=2.0.0"></script>
-<script src="app.js?v=5.5.0"></script>
-<script type="module" src="firebase-manager.js?v=5.5.0"></script>
+<script src="app.js?v=5.6.0"></script>
+<script type="module" src="firebase-manager.js?v=5.6.0"></script>
 
 <!-- MODAL CONFIRM CUSTOM -->
 <div id="m-confirm" class="modal" style="z-index:99999">

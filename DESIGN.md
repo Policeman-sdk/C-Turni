@@ -1234,3 +1234,27 @@ Cache: `style.css?v=5.4.2`, `app.js?v=5.4.2`, SW `c-turni-v5.4.2`.
 **4 · Allineamento versione:** `CT_APP_VERSION` = `5.5.0`, `style.css?v=5.5.0`, `app.js?v=5.5.0`, `firebase-manager.js?v=5.5.0`, `CACHE_NAME='c-turni-v5.5.0'`, `<title>` e riga Versione aggiornati.
 
 **Verifica** — `fix41probe` **9/9 PASS**: `V_align` (app 5.5.0 = query `?v=5.5.0`, 5 voci), `V_loop` (1° reload permesso, 2° entro 10 s negato), `V_modal` (rileva `#m-turno.on`), `V_banner` (un solo banner con «Aggiorna ora»), `V_wn_render` (5 item + 5 badge + `v5.5.0`), `V_one_shot` (con versione già vista **non** si apre, con versione nuova **sì**), `V_seen_saved` (`ct_seen_version=5.5.0` e foglio chiuso), `V_api`, `V_err` (0 errori JS). Regressioni `fix39probe` 12/12 e `fix40probe` 11/11 verdi. `node --check` OK su **entrambi** i file JS; `npm test` verde; graffe CSS 2213/2213.
+
+## §42 — Turni personalizzati, turni consorziati CM/CML/CP/CPL, menu "Nuovo Turno" e multi-giorno (v5.6.0)
+
+**1 · Turni personalizzati — causa del prefisso `custom_`.**
+Il pulsante di un turno personale chiamava `setTurnoRapido('custom', 'custom_'+codice)`: la sigla sporca finiva in `#mt-turno-codice` e `salvaTurno` la ricavava da `tp` (che valeva `'custom'`, quindi **non** conteneva il prefisso) → il turno veniva **salvato** con `codice: 'custom_XXX'` e mostrato così in calendario, hero card, badge e dettaglio. Lo stesso in `#m-mod-turno` (`setModTurnoTipo('custom_'+codice, …)` scriveva `tipo: 'custom_XXX'`).
+Rimedi:
+- nuovo `_nfCodPulito(cod)` = `String(cod).replace(/^custom[_\s-]+/i,'').trim()` — unico punto di normalizzazione, usato da `_tipoEffettivoTurno`, `_tcFindByCodice`, `tbdg`, `_calFascia`, hero card, `setTurnoRapido`, `salvaTurno`, `aggOraNativaDaTipo` e import Excel;
+- `setTurnoRapido('custom', <sigla pulita>)`, `setModTurnoTipo('custom', <sigla pulita>)`;
+- `salvaTurno` ricava `tipo='custom'` **dalla definizione** in `ct_turni_custom` (non dal prefisso);
+- `_nfMigraCodiciCustom()` al `DOMContentLoaded`: riscrive **solo** il prefisso dei turni già salvati (nessun turno perso) e sincronizza.
+
+**2 · Lavorativo vs assenza.** Nuovo `_turnoLavorativo(t)` (rispetta `t.lavorativo`, poi tipo/codice) usato da: hero card (`In servizio` solo per turni lavorativi; per un'assenza la pillola mostra il nome dell'assenza), `_calFascia` (un non-lavorativo va sempre in *Riposi & Assenze*), maturazione recuperi festivi (`checkFestivoTurno`). I personalizzati salvano `lavorativo: true` (o `false` se la definizione ha `lavorativo:false`).
+
+**3 · Consorziati CM/CML/CP/CPL.** Aggiunti a `_CODICE_TO_TIPO`, `_codiceToTipo`, `_TIPO_LABEL/_COLOR/_ICO_EXT`, `_TURNO_ICO_HERO`, `_TURNO_SIGLA`, `_TURNO_ATMOSFERA`, `_PRESET_ORA` (CM 07–13, CML 08–14, CP 13–19, CPL 14–20) e alla mappa **interna** di `parseSheet` (`cM2`/`oM`/`_orario`): senza quest'ultima l'import Excel li scartava.
+Nuova sezione facoltativa `#mt-consorziata-box` (visibile solo con CM/CML/CP/CPL) con `#mt-cons-caserma` e `#mt-cons-collega`; i valori finiscono in `t.consorziataCaserma` / `t.consorziataCollega` e sono mostrati dal badge `#hero-cons-badge` in Dashboard (e nel dettaglio giorno via `_calTipoInfo`).
+
+**4 · Menu "Nuovo Turno".** Sostituite le 3 righe irregolari (6/6/6 con OBBM/OBBP sparsi) con **4 categorie** `.mt-cat` + micro-intestazione e griglie `.mt-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}`: *Turni di Servizio* (M ML P PL N S), *Turni Consorziati* (CM CML CP CPL), *Riposi, Licenze & Permessi* (R RR L LICSTU PSTUDIO 937 104 LS FEST CORSO ESAME RECUPERO ORE), *I Miei Turni Personalizzati*.
+La quarta è renderizzata **a ogni apertura** da `_renderTurniCustomGrid()` (nome pulito, emoji e colore dell'utente, `+ Crea` quando vuota e sempre in coda per aggiungerne): il `<div id="mt-custom-grid">` è nell'HTML, quindi zero manipolazioni fragili del DOM.
+
+**5 · Multi-giorno.** `_turniMultiPreview()` riscritta: mostra *«Verranno inseriti N turni (M colleghi × G giorni)»* con l'intervallo `gg/mm/aaaa → gg/mm/aaaa`, e funziona anche in modalità giorno singolo. `salvaTurno` propaga su **ogni** giorno `codice` pulito, `lavorativo`, `consorziataCaserma/Collega` e note, per qualunque tipo (custom e consorziati inclusi). **Anti-duplicati**: se uno dei giorni ha già un turno per quel collega compare una conferma (`ctConfirm`, «Sostituisci») e, se accettata, il turno precedente viene rimosso restituendo i movimenti (ferie/937/recupero) prima di crearne uno nuovo — niente ore "appese".
+
+**Verifica** — `fix42probe` **11/11 PASS**: `C_pulito` (`custom_MIO`→`MIO`), `C_migra` (2 normalizzazioni, `codice=SNSPEC`, `tipo=custom`), `C_lavorativo` (custom true / assenza false / CM true / R false), `C_fasce` (CM→matt, CP→pome, personalizzato 21:00→notte, assenza→rip), `C_menu` (4 categorie, 4 colonne, 2 personalizzati + `+`), `C_cons_ui` (box visibile solo per CM con orario 07:00-13:00), `C_multi_prev` («Verranno inseriti 4 turni» + range), `C_save_cons` (4 turni CM con caserma e collega), `C_save_custom` (2 giorni, sigla pulita, `lavorativo:true`, orario dalla definizione), `C_hero` (badge «Stazione CC Cogoleto · Maresciallo Bianchi», sigla CM), `C_err` (0 errori).
+Regressioni: `fix39probe` 12/12, `fix40probe` 11/11, `fix41probe` 9/9. `npm test` verde (inclusa la nuova asserzione «consorziata riconosciuta da Excel»). `node --check app.js` e `node --check firebase-messaging-sw.js` OK · graffe CSS 2227/2227.
+Cache: `style.css?v=5.6.0`, `app.js?v=5.6.0`, `firebase-manager.js?v=5.6.0`, `CACHE_NAME='c-turni-v5.6.0'`.
