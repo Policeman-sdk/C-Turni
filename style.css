@@ -10440,3 +10440,73 @@ html[data-motion="off"] #m-whats-new .wn-cta:active{ transform: none; }
   font-weight: 600;
   opacity: .92;
 }
+
+/* ══════════════════════════════════════════════════════════════════════
+   §45 · Calendario: barra filtro + indicatore e card straordinari
+   ══════════════════════════════════════════════════════════════════════ */
+.cal-filter{
+  display: flex; align-items: center; gap: 6px;
+  margin: 2px 0 10px;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.cal-filter::-webkit-scrollbar{ display: none; }
+.cal-fbtn{
+  flex: 0 0 auto;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 0.5px solid var(--ios-sep);
+  background: var(--glass-bg-subtle);
+  color: var(--txt2);
+  font-size: 12px; font-weight: 700;
+  cursor: pointer;
+  appearance: none; -webkit-appearance: none;
+  transition: background-color .15s ease, color .15s ease;
+}
+.cal-fbtn.on{
+  background: var(--ios-accent);
+  color: #fff;
+  border-color: transparent;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.28);
+}
+.cal-fsel{
+  flex: 0 0 auto;
+  height: 30px;
+  max-width: 170px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 0.5px solid var(--ios-sep);
+  background: var(--ios-card-bg);
+  color: var(--txt);
+  font-size: 12px; font-weight: 600;
+  appearance: none; -webkit-appearance: none;
+}
+/* Badge straordinario nella cella del giorno */
+.cal-straord{
+  display: inline-flex; align-items: center; gap: 3px;
+  margin-top: 2px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(255, 149, 0, .16);
+  border: 0.5px solid rgba(255, 149, 0, .38);
+  color: var(--ios-orange);
+  font-size: 8.5px; font-weight: 800;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  max-width: 100%;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.cal-straord-ico{ font-size: 9px; line-height: 1; }
+/* Card straordinario nel dettaglio giorno / sheet */
+.cal-straord-card{
+  background: var(--ios-card-bg) !important;
+  border: 0.5px solid rgba(255, 149, 0, .34) !important;
+  border-radius: 16px !important;
+}
+.cal-straord-head{
+  font-size: 11px; font-weight: 800; text-transform: uppercase;
+  letter-spacing: .5px; color: var(--ios-orange);
+  margin-bottom: 6px;
+}

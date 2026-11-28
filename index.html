@@ -4,14 +4,14 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no,viewport-fit=cover,interactive-widget=resizes-content">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>C-TURNI v5.8.0</title>
+<title>C-TURNI v5.9.0</title>
 <link rel="manifest" href="manifest.json">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="C-Turni">
 <meta name="theme-color" content="#0d1b2a" id="theme-color-meta">
 <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%230d1b2a'/%3E%3Cpolygon points='50,12 56,32 76,32 60,44 66,64 50,52 34,64 40,44 24,32 44,32' fill='%23c8a84b'/%3E%3Ctext x='50' y='88' text-anchor='middle' font-size='28' font-weight='900' font-family='Arial,sans-serif' fill='%23ffffff' letter-spacing='2'%3ECT%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=5.8.0">
+<link rel="stylesheet" href="style.css?v=5.9.0">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 </head>
 <body>
@@ -199,41 +199,6 @@
         🔒 Accedi
       </button>
 
-      <!-- Pulsante login biometrico (visibile solo se credenziale salvata) -->
-      <button id="btn-biometric-login" class="btn btn-g"
-        style="display:none;width:100%;padding:13px;font-size:14px;font-weight:700;border-radius:14px;margin-top:10px;gap:8px;align-items:center;justify-content:center"
-        onclick="(function(btn){btn.disabled=true;btn.innerHTML='🧿 Verifica in corso...';BiometricModule.authenticate().then(function(r){AuthModule.loginWithBiometric(r.userId,r.email);}).catch(function(e){btn.disabled=false;btn.innerHTML='🧿 Accedi con Face ID / Impronta';if(e.name==='NotAllowedError')toast('Biometria annullata','err');else toast('Biometria non riuscita: '+( e.message||e.name),'err');});})(this)">
-        🧿 Accedi con Face ID / Impronta
-      </button>
-
-      <div style="text-align:center;margin-top:10px">
-        <button type="button" id="btn-remove-biometric" style="display:none;background:none;border:none;color:var(--txt3);font-size:11px;cursor:pointer;text-decoration:underline"
-          onclick="BiometricModule.removeCredential();document.getElementById('btn-biometric-login').style.display='none';this.style.display='none'">
-          Rimuovi accesso biometrico
-        </button>
-      </div>
-
-    </div>
-
-    <!-- Banner enrollment biometrico (appare dopo login riuscito) -->
-    <div id="biometric-enroll-banner" style="display:none;position:fixed;bottom:calc(80px + env(safe-area-inset-bottom,0px));left:12px;right:12px;z-index:9999;background:var(--card);border:1px solid var(--border);border-radius:18px;padding:16px 18px;box-shadow:0 8px 32px rgba(0,0,0,.25)">
-      <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
-        <span style="font-size:26px">🧿</span>
-        <div>
-          <div style="font-size:14px;font-weight:800;color:var(--txt)">Abilita accesso biometrico</div>
-          <div style="font-size:12px;color:var(--txt2)">Accedi con Face ID o impronta per <strong id="biometric-enroll-name"></strong></div>
-        </div>
-      </div>
-      <div style="display:flex;gap:8px">
-        <button class="btn btn-g" style="flex:1;padding:10px;font-size:13px;border-radius:12px"
-          onclick="document.getElementById('biometric-enroll-banner').style.display='none'">
-          Non ora
-        </button>
-        <button class="btn btn-p" style="flex:1;padding:10px;font-size:13px;font-weight:700;border-radius:12px"
-          onclick="BiometricModule.enroll()">
-          🧿 Abilita
-        </button>
-      </div>
     </div>
 
     <!-- REGISTER PANEL -->
@@ -1084,30 +1049,6 @@
             </div>
           </div>
 
-          <!-- Accesso Biometrico -->
-          <div class="m3-row tap" id="row-biometric" onclick="toggleImpSec('sec-biometric','arr-biometric')" style="display:none">
-            <div class="m3-row-ico" style="background:rgba(41,121,255,.12)">🧿</div>
-            <div class="m3-row-body"><div class="m3-row-title">Accesso Biometrico</div><div class="m3-row-sub" id="bio-settings-sub">Face ID / Impronta digitale</div></div>
-            <div class="m3-row-right" id="arr-biometric">›</div>
-          </div>
-          <div id="sec-biometric" class="imp-sub">
-            <div style="padding:14px;border-top:1px solid var(--border)">
-              <p style="font-size:13px;color:var(--txt2);margin:0 0 12px">Usa Face ID o l'impronta digitale per accedere senza inserire la password.</p>
-              <div id="bio-status-registered" style="display:none;margin-bottom:12px;padding:10px 12px;background:rgba(0,200,83,.1);border-radius:10px;font-size:13px;color:var(--green);font-weight:600">
-                ✓ Accesso biometrico attivo su questo dispositivo
-              </div>
-              <div style="display:flex;gap:8px;flex-wrap:wrap">
-                <button id="btn-bio-enable" class="btn btn-p btn-sm" style="display:none"
-                  onclick="(function(btn){btn.disabled=true;btn.textContent='⏳ Attendi...';BiometricModule.enroll().finally(function(){btn.disabled=false;btn.innerHTML='🧿 Abilita biometria';_updateBioSettingsUI();});})(this)">
-                  🧿 Abilita biometria
-                </button>
-                <button id="btn-bio-disable" class="btn btn-g btn-sm" style="display:none"
-                  onclick="BiometricModule.removeCredential(); _updateBioSettingsUI()">
-                  Rimuovi biometria
-                </button>
-              </div>
-            </div>
-          </div>
 
         </div><!-- /isola profilo -->
 
@@ -1611,7 +1552,7 @@
           </div>
           <div class="m3-row tap" onclick="apriWhatsNew()">
             <div class="m3-row-ico" style="background:rgba(41,121,255,.12)">🛠</div>
-            <div class="m3-row-body"><div class="m3-row-title">Versione</div><div class="m3-row-sub" id="imp-ver-sub">C-TURNI v5.8.0 — Emanuele Di Leo</div></div>
+            <div class="m3-row-body"><div class="m3-row-title">Versione</div><div class="m3-row-sub" id="imp-ver-sub">C-TURNI v5.9.0 — Emanuele Di Leo</div></div>
             <div class="m3-row-right">›</div>
           </div>
           <div class="m3-row tap" onclick="_nfControllaAggiornamenti()" style="border-top:1px solid var(--border)">
@@ -2635,7 +2576,7 @@ Seleziona i fogli Excel che vuoi importare. I fogli non selezionati verranno ign
   <div class="mbox wn-box">
     <div class="mhan"></div>
     <div class="wn-head">
-      <div class="wn-ver-pill" id="wn-ver">v5.8.0</div>
+      <div class="wn-ver-pill" id="wn-ver">v5.9.0</div>
       <div class="wn-title" id="wn-title">Novità in C-Turni</div>
       <div class="wn-date" id="wn-date">Novembre 2026</div>
     </div>
@@ -2663,7 +2604,7 @@ Seleziona i fogli Excel che vuoi importare. I fogli non selezionati verranno ign
     <!-- Motto -->
     <div id="egg-motto" style="text-align:center;font-size:11px;color:rgba(255,255,255,.6);font-style:italic;padding:0 20px 10px">«Nei Secoli Fedele»</div>
     <!-- Versione -->
-    <div style="text-align:center;font-size:10px;color:rgba(212,175,55,.7);padding-bottom:14px;letter-spacing:2px">C-TURNI v5.8.0</div>
+    <div style="text-align:center;font-size:10px;color:rgba(212,175,55,.7);padding-bottom:14px;letter-spacing:2px">C-TURNI v5.9.0</div>
     <div class="mfoo" style="background:rgba(0,0,0,.3);border-top:1px solid rgba(212,175,55,.2)">
       <button class="btn btn-g btn-sm" onclick="closeM('m-egg');document.body.style.overflow=''" style="width:100%">✕ Chiudi</button>
     </div>
@@ -2863,10 +2804,9 @@ function chiudiSheetGiorno() {
 </script>
 <script src="db.js?v=1.0.0"></script>
 <script src="state.js?v=1.0.0"></script>
-<script src="biometric.js?v=1.0.0"></script>
 <script src="Game/carabiniere-runner.js?v=2.0.0"></script>
-<script src="app.js?v=5.8.0"></script>
-<script type="module" src="firebase-manager.js?v=5.8.0"></script>
+<script src="app.js?v=5.9.0"></script>
+<script type="module" src="firebase-manager.js?v=5.9.0"></script>
 
 <!-- MODAL CONFIRM CUSTOM -->
 <div id="m-confirm" class="modal" style="z-index:99999">

@@ -2,20 +2,20 @@
 // §41 · VERSIONE APP + CHANGELOG — unico punto da aggiornare a ogni rilascio.
 // Deve restare allineato a: `?v=` in index.html e CACHE_NAME nel SW.
 // ══════════════════════════════════════════════════════════════════════
-var CT_APP_VERSION = '5.8.0';
+var CT_APP_VERSION = '5.9.0';
 var CT_CHANGELOG = {
   version: CT_APP_VERSION,
   date: 'Novembre 2026',
   title: 'Novità in C-Turni',
   items: [
-    { icon: '🩹', badge: 'Fix', title: 'Dettaglio Giorno: una sola data',
-      desc: 'Eliminata l\'intestazione doppia: resta una riga con la data e un unico pulsante + Turno.' },
-    { icon: '🤝', badge: 'Fix', title: 'Caserma e Collega dei turni consorziati',
-      desc: 'Ora sono visibili nel Dettaglio Giorno (turno e colleghi) e nel badge della Dashboard.' },
-    { icon: '✎', badge: 'Novità', title: 'Menu turni unificato anche in modifica',
-      desc: 'La matita del calendario apre le stesse 4 categorie del Nuovo Turno, con CM/CML/CP/CPL.' },
-    { icon: '🩹', badge: 'Fix', title: 'Niente più flicker o sparizioni',
-      desc: 'Rendering raggruppato, nessun blur annidato e pagine senza animazioni di opacità.' }
+    { icon: '🔎', badge: 'Novità', title: 'Filtro nel Calendario',
+      desc: 'Pillole Tutti / Solo i miei e selettore collega: griglia e dettaglio si aggiornano subito.' },
+    { icon: '⚡', badge: 'Novità', title: 'Straordinari a calendario',
+      desc: 'Badge con le ore sulle celle del giorno e card dedicata nel Dettaglio Giorno, con modifica rapida.' },
+    { icon: '🛡️', badge: 'Fix', title: 'OBBM e OBBP di nuovo disponibili',
+      desc: 'Ripristinati nei menu Nuovo Turno e Modifica Turno, con orari e classificazione corretti.' },
+    { icon: '🧿', badge: 'Fix', title: 'Accesso biometrico rimosso',
+      desc: 'Eliminata la funzione (Face ID / impronta) per maggiore stabilità: si accede con email e password.' }
   ]
 };
 
@@ -2618,9 +2618,6 @@ window.addEventListener("DOMContentLoaded",function(){
     m.addEventListener("click",function(e){if(e.target===m)closeM(m.id);});
   });
   var me=lsG("ct_me",null);
-  initNotifiche();
-  // Inizializza modulo biometrico (mostra pulsante se credenziale salvata)
-  if (window.BiometricModule) { BiometricModule.init(); _updateBioSettingsUI(); }
   // -- Auth & Sync init --
   // Aspetta CDB.ready + FirebaseModule prima di inizializzare
   function _initAuth() {
@@ -3357,7 +3354,7 @@ var _tipoBg={
 var _codiceToTipo={
   "M":"mattina","ML":"ml","P":"pomeriggio","PL":"pl",
   "N":"notte","S":"sera","R":"riposo","RR":"recupero",
-  "CM":"cm","CML":"cml","CP":"cp","CPL":"cpl",
+  "CM":"cm","CML":"cml","CP":"cp","CPL":"cpl","OBBM":"obbm","OBBP":"obbp",
   "L":"ferie","LICSTU":"licenza","PSTUDIO":"studio","ESAME":"esame","CORSO":"corso",
   "FEST":"fest","104":"104","LS":"ls","937":"937"
 };
@@ -3368,6 +3365,7 @@ var _CODICE_TO_TIPO = {
   'M':'mattina', 'ML':'ml', 'P':'pomeriggio', 'PL':'pl',
   'N':'notte', 'S':'sera', 'R':'riposo', 'RR':'recupero',
   'CM':'cm', 'CML':'cml', 'CP':'cp', 'CPL':'cpl',
+  'OBBM':'obbm', 'OBBP':'obbp',
   'L':'ferie', 'LICSTU':'licenza', 'PSTUDIO':'studio', 'ESAME':'esame', 'CORSO':'corso',
   'FEST':'fest', '104':'104', 'LS':'ls', '937':'937', 'RECUPERO ORE':'recuperoOre'
 };
@@ -3379,7 +3377,8 @@ var _TIPO_LABEL = {
   '937':'Lic. 937', '104':'Art. 104', ls:'Donaz./Malattia', permesso:'Permessi',
   fest:'Festivi', corso:'Corsi', esame:'Esami', recuperoOre:'Recupero ore', custom:'Custom',
   cm:'Consorziata mattina (CM)', cml:'Consorziata mattina lunga (CML)',
-  cp:'Consorziata pomeriggio (CP)', cpl:'Consorziata pomeriggio lungo (CPL)'
+  cp:'Consorziata pomeriggio (CP)', cpl:'Consorziata pomeriggio lungo (CPL)',
+  obbm:'Obbligo mattina (OBBM)', obbp:'Obbligo pomeriggio (OBBP)'
 };
 // Colori condivisi — identici a quelli del Calendario (prospetto turni)
 var _TIPO_COLOR = {
@@ -3388,7 +3387,8 @@ var _TIPO_COLOR = {
   ferie:'#00bcd4', licenza:'#00bcd4', studio:'#00bcd4', '937':'#00bcd4',
   '104':'#9c27b0', ls:'#607d8b', permesso:'#e91e63', fest:'#ff9800',
   corso:'#2979ff', esame:'#795548', recuperoOre:'#00897b', custom:'#546e7a',
-  cm:'#00897b', cml:'#00796b', cp:'#5e35b1', cpl:'#4527a0'
+  cm:'#00897b', cml:'#00796b', cp:'#5e35b1', cpl:'#4527a0',
+  obbm:'#ff9f43', obbp:'#4f9eff'
 };
 // Emoji condivise per ogni tipologia di turno
 var _TIPO_ICO_EXT = {
@@ -5387,44 +5387,6 @@ function toggleImpSec(id,arrId){
     if(arrId){var a2=document.getElementById(arrId);if(a2)a2.style.transform=el.classList.contains("open")?"rotate(90deg)":"";}
   }
 }
-
-// ---- BIOMETRIA: aggiorna UI impostazioni ----
-function _updateBioSettingsUI() {
-  if (!window.BiometricModule) return;
-  var supported = BiometricModule.isSupported();
-  var hasCred   = BiometricModule.hasCredential();
-
-  // Riga nelle impostazioni
-  var row = document.getElementById('row-biometric');
-  // Mostra la riga anche se non supportato, per dare feedback all'utente
-  if (row) row.style.display = 'flex';
-
-  // Stato dentro la sezione
-  var statusEl  = document.getElementById('bio-status-registered');
-  var btnEnable = document.getElementById('btn-bio-enable');
-  var btnDisable= document.getElementById('btn-bio-disable');
-  var subEl     = document.getElementById('bio-settings-sub');
-
-  if (!supported) {
-    // Non supportato: mostra messaggio esplicativo
-    if (subEl) subEl.textContent = 'Non disponibile (richiede HTTPS)';
-    if (statusEl)  statusEl.style.display  = 'none';
-    if (btnEnable) btnEnable.style.display  = 'none';
-    if (btnDisable)btnDisable.style.display = 'none';
-    if (row) row.style.display = 'none'; // nascondi se non supportato
-    return;
-  }
-
-  if (statusEl)  statusEl.style.display  = hasCred ? 'block' : 'none';
-  if (btnEnable) btnEnable.style.display  = hasCred ? 'none' : 'inline-flex';
-  if (btnDisable)btnDisable.style.display = hasCred ? 'inline-flex' : 'none';
-  if (subEl)     subEl.textContent = hasCred ? 'Attivo su questo dispositivo' : 'Face ID / Impronta digitale';
-
-  // Pulsante "Rimuovi" sotto il form login
-  var btnRemove = document.getElementById('btn-remove-biometric');
-  if (btnRemove) btnRemove.style.display = hasCred ? 'block' : 'none';
-}
-
 // ---- GESTIONE NOTIFICHE ----
 function aggNotifStatus(){
   var el=document.getElementById("notif-status-txt"),tog=document.getElementById("tog-notif-master");
@@ -7140,7 +7102,8 @@ function delTurnoCustom(id) {
 // Un'unica definizione: i due modali restano allineati al 100%.
 var _GRIGLIA_TIPI = [
   { tit:'Turni di Servizio', items:[
-    ['mattina','M'],['ml','ML'],['pomeriggio','P'],['pl','PL'],['notte','N'],['sera','S'] ] },
+    ['mattina','M'],['ml','ML'],['pomeriggio','P'],['pl','PL'],['notte','N'],['sera','S'],
+    ['obbm','OBBM'],['obbp','OBBP'] ] },
   { tit:'Turni Consorziati', cls:'mt-cons', items:[
     ['cm','CM'],['cml','CML'],['cp','CP'],['cpl','CPL'] ] },
   { tit:'Riposi, Licenze & Permessi', items:[
@@ -7250,7 +7213,7 @@ function _nfSelTipoBottone(scopeId, codice, tipo){
     var map = {mattina:'M',ml:'ML',pomeriggio:'P',pl:'PL',notte:'N',sera:'S',riposo:'R',
       recupero:'RR',ferie:'L','104':'104','937':'937',licenza:'LICSTU',studio:'PSTUDIO',
       esame:'ESAME',ls:'LS',fest:'FEST',corso:'CORSO',permesso:'PERM',
-      cm:'CM',cml:'CML',cp:'CP',cpl:'CPL'};
+      cm:'CM',cml:'CML',cp:'CP',cpl:'CPL',obbm:'OBBM',obbp:'OBBP'};
     var c2 = map[tipo];
     if(c2){
       scope.querySelectorAll('.btn-turno-r[data-cod]').forEach(function(b){
@@ -8685,8 +8648,6 @@ function aggUI(){
   }catch(e){
     console.warn("aggUI err", e);
   }
-  // Aggiorna UI impostazioni biometria
-  if (typeof _updateBioSettingsUI === 'function') _updateBioSettingsUI();
   // Salvadanaio straordinari: a fine mese chiede come destinare le ore
   if (typeof _salvadanaioPromptAutomatico === 'function') _salvadanaioPromptAutomatico();
 }
@@ -9394,6 +9355,69 @@ function calOggi(){
   renderCal();
   if(navigator.vibrate) navigator.vibrate(6);
 }
+/* ══ §45 · FILTRO VISUALIZZAZIONE CALENDARIO + STRAORDINARI ═══════════ */
+var _calFiltro = { mode: 'tutti', pid: '' };   // 'tutti' | 'miei' | 'collega' | 'straord'
+
+/* Straordinari del giorno (solo voci "normali": esclusi chiusura/consumo). */
+function _calStraordGiorno(ds){
+  try {
+    var iso = (_nfNormDataISO(ds) || '').slice(0, 10);
+    var voci = (lsG('ct_straord', []) || []).filter(function(v){
+      return v && !v.kind && v.data && (_nfNormDataISO(v.data) || '').slice(0, 10) === iso;
+    });
+    var min = voci.reduce(function(a, v){ return a + (Number(v.ore) || 0) * 60 + (Number(v.min) || 0); }, 0);
+    return { voci: voci, min: min };
+  } catch(e){ return { voci: [], min: 0 }; }
+}
+
+/* Turni del giorno secondo il filtro attivo. */
+function _calTurniGiorno(T, me, ds){
+  var tg = (T || []).filter(function(t){ return t && t.data === ds; });
+  if(_calFiltro.mode === 'miei'){
+    return tg.filter(function(t){ return _isMioTurnoStrict(t, me); });
+  }
+  if(_calFiltro.mode === 'collega' && _calFiltro.pid){
+    return tg.filter(function(t){
+      return String(t.pid) === String(_calFiltro.pid) || String(t.uid || '') === String(_calFiltro.pid);
+    });
+  }
+  if(_calFiltro.mode === 'straord'){
+    return _calStraordGiorno(ds).voci.length ? tg : [];
+  }
+  return tg;
+}
+
+function _calSetFiltro(mode){
+  _calFiltro.mode = mode || 'tutti';
+  _calFiltro.pid = '';
+  var sel = document.getElementById('cal-fsel'); if(sel) sel.value = '';
+  renderCal();
+  if(navigator.vibrate) navigator.vibrate(6);
+}
+function _calSetFiltroSel(v){
+  if(!v){ _calFiltro.mode = 'tutti'; _calFiltro.pid = ''; }
+  else { _calFiltro.mode = 'collega'; _calFiltro.pid = String(v); }
+  renderCal();
+  if(navigator.vibrate) navigator.vibrate(6);
+}
+/* Barra filtro compatta (iOS 27): pillole + selettore collega. */
+function _calFilterBar(){
+  var P = [];
+  try { P = (typeof ctDedupPersone === 'function') ? ctDedupPersone(lsG('ct_p', []) || []) : (lsG('ct_p', []) || []); } catch(e){ P = []; }
+  var opts = P.map(function(p){
+    var selp = (_calFiltro.mode === 'collega' && String(_calFiltro.pid) === String(p.id)) ? ' selected' : '';
+    return '<option value="' + ctEsc(String(p.id)) + '"' + selp + '>' + ctEsc(p.nome || '—') + '</option>';
+  }).join('');
+  return '<div class="cal-filter">'
+    + '<button type="button" class="cal-fbtn' + (_calFiltro.mode === 'tutti' ? ' on' : '') + '" onclick="_calSetFiltro(\'tutti\')">Tutti</button>'
+    + '<button type="button" class="cal-fbtn' + (_calFiltro.mode === 'miei' ? ' on' : '') + '" onclick="_calSetFiltro(\'miei\')">Solo i miei</button>'
+    + '<button type="button" class="cal-fbtn' + (_calFiltro.mode === 'straord' ? ' on' : '') + '" onclick="_calSetFiltro(\'straord\')" title="Giorni con straordinario">⚡</button>'
+    + '<select id="cal-fsel" class="cal-fsel" onchange="_calSetFiltroSel(this.value)" aria-label="Filtra per collega">'
+    + '<option value="">Tutti i colleghi</option>' + opts
+    + '</select>'
+    + '</div>';
+}
+
 function _calIOSHeader(mN){
   var h = '<div class="cal-ios-head">'
     + '<button class="cal-nav-btn" onclick="prevMese()" aria-label="Mese precedente">‹</button>'
@@ -9407,6 +9431,8 @@ function _calIOSHeader(mN){
     + '<button class="' + (_calView === 'settimana' ? 'on' : '') + '" onclick="_calSetView(\'settimana\')">Settimana</button>'
     + '<button class="' + (_calView === 'elenco' ? 'on' : '') + '" onclick="_calSetView(\'elenco\')">Elenco</button>'
     + '</div>';
+  /* §45 — barra filtro (Tutti / Solo i miei / ⚡ straordinari / collega) */
+  h += _calFilterBar();
   return h;
 }
 function _calTipoInfo(t){
@@ -9462,6 +9488,26 @@ function _calConsLinee(t, compact){
 }
 
 /* Pannello dettaglio del giorno selezionato (split-view iOS) */
+/* ══ §45 · Straordinari: blocco da mostrare nello sheet giorno ═══════ */
+function _straordSheetHTML(ds){
+  var st = _calStraordGiorno(ds);
+  if(!st.voci.length) return '';
+  var out = '<div class="cal-straord-card" style="margin-top:12px">'
+    + '<div class="cal-straord-head">⚡ Straordinario registrato</div>';
+  st.voci.forEach(function(v){
+    var mn = (Number(v.ore) || 0) * 60 + (Number(v.min) || 0);
+    out += '<div class="cal-ev">'
+      + '<div class="cal-ev-bar" style="background:var(--ios-orange)"></div>'
+      + '<div style="flex:1;min-width:0"><div class="cal-ev-title">' + _minLabel(mn) + '</div>'
+      + (v.note ? '<div class="cal-ev-sub">' + ctEsc(v.note) + '</div>' : '')
+      + '</div>'
+      + '<div class="cal-ev-acts"><button class="cal-ev-btn" onclick="chiudiSheetGiorno();modificaStraord(\'' + String(v.id) + '\')" title="Modifica straordinario">✎</button></div>'
+      + '</div>';
+  });
+  return out + '</div>';
+}
+
+/* Strumenti analisi/import: pannello dettaglio del giorno selezionato */
 function _calIOSDetail(){
   var ds = _calSel; if(!ds) return '';
   var d = _parseDate(ds);
@@ -9481,10 +9527,11 @@ function _calIOSDetail(){
     + '<button class="cal-pill" onclick="mostraGiorno(\'' + ds + '\')">Dettaglio</button>'
     + '</div></div>';
 
-  // 1. Il mio turno
+  // 1. Il mio turno (rispetta il filtro attivo: §45)
+  var _tgDia = _calTurniGiorno(T, me, ds);
   var mio = null;
-  for(var i = 0; i < T.length; i++){
-    if(T[i] && T[i].data === ds && _isMioTurnoStrict(T[i], me)){ mio = T[i]; break; }
+  for(var i = 0; i < _tgDia.length; i++){
+    if(_tgDia[i] && _isMioTurnoStrict(_tgDia[i], me)){ mio = _tgDia[i]; break; }
   }
   h += '<div class="cal-card cal-my-shift">';
   if(mio){
@@ -9519,8 +9566,27 @@ function _calIOSDetail(){
     h += '</div>';
   }
 
+  // 2b. §45 — Straordinario registrato in questo giorno
+  var _stD = _calStraordGiorno(ds);
+  if(_stD.voci.length){
+    h += '<div class="cal-card cal-straord-card">';
+    h += '<div class="cal-straord-head">⚡ Straordinario registrato</div>';
+    _stD.voci.forEach(function(v){
+      var _mn = (Number(v.ore) || 0) * 60 + (Number(v.min) || 0);
+      h += '<div class="cal-ev">'
+        + '<div class="cal-ev-bar" style="background:var(--ios-orange)"></div>'
+        + '<div style="flex:1;min-width:0">'
+        +   '<div class="cal-ev-title">' + _minLabel(_mn) + '</div>'
+        +   (v.note ? '<div class="cal-ev-sub">' + ctEsc(v.note) + '</div>' : '')
+        + '</div>'
+        + '<div class="cal-ev-acts"><button class="cal-ev-btn" onclick="modificaStraord(\'' + String(v.id) + '\')" title="Modifica straordinario">✎</button></div>'
+        + '</div>';
+    });
+    h += '</div>';
+  }
+
   // 3. Colleghi in servizio raggruppati per fascia
-  var altri = T.filter(function(t){ return t && t.data === ds && !_isMioTurnoStrict(t, me); });
+  var altri = _tgDia.filter(function(t){ return t && !_isMioTurnoStrict(t, me); });
   if(altri.length){
     var gruppi = { matt: [], pome: [], notte: [], rip: [] };
     altri.forEach(function(t){ gruppi[_calFascia(t)].push(t); });
@@ -9572,8 +9638,9 @@ function _calIOSAlt(mN){
     }
     h += '</div><div class="cal-card">';
     giorni.forEach(function(ds){
-      var t = null;
-      for(var k = 0; k < T.length; k++){ if(T[k] && T[k].data === ds && _isMioTurnoStrict(T[k], me)){ t = T[k]; break; } }
+      // §45 — rispetta il filtro attivo (miei / collega / straordinari)
+      var _tl = _calTurniGiorno(T, me, ds);
+      var t = _tl.length ? (_calFiltro.mode === 'collega' ? _tl[0] : (_tl.find(function(x){ return _isMioTurnoStrict(x, me); }) || _tl[0])) : null;
       var d2 = _parseDate(ds);
       h += '<div class="cal-list-row" onclick="calSelGiorno(\'' + ds + '\')" style="cursor:pointer">'
         + '<div class="cal-ava">' + gN[(d2.getDay()+6)%7] + '</div>'
@@ -9585,7 +9652,11 @@ function _calIOSAlt(mN){
     return h;
   }
   var pref = cYR + '-' + pad(cMO+1);
-  var mese = T.filter(function(t){ return t && t.data && String(t.data).indexOf(pref) === 0; });
+  var mese = T.filter(function(t){
+    if(!t || !t.data || String(t.data).indexOf(pref) !== 0) return false;
+    /* §45 — elenco filtrato */
+    return _calTurniGiorno(T, me, t.data).some(function(x){ return x === t; });
+  });
   mese.sort(function(a,b){ return String(a.data).localeCompare(String(b.data)); });
   var cur = '';
   h += '<div class="cal-card">';
@@ -9654,7 +9725,7 @@ function _renderCalInterno(){
 
   for(var g=1;g<=nG;g++){
     var ds=cYR+"-"+pad(cMO+1)+"-"+pad(g);
-    var tg=T.filter(function(t){return t.data===ds;});
+    var tg=_calTurniGiorno(T, me, ds);   // §45 — applica il filtro attivo
     var isO=(g===og.getDate()&&cMO===og.getMonth()&&cYR===og.getFullYear());
 
     // Trova il turno dell'utente corrente per questo giorno
@@ -9740,6 +9811,15 @@ function _renderCalInterno(){
         }
       }
     }
+    /* §45 — indicatore straordinari del giorno (discreto, sotto i badge) */
+    try {
+      if(_calFiltro.mode !== 'collega'){
+        var _stG = _calStraordGiorno(ds);
+        if(_stG.min > 0){
+          h += '<div class="cal-straord" title="Straordinario registrato"><span class="cal-straord-ico">⚡</span>' + _minLabel(_stG.min) + '</div>';
+        }
+      }
+    } catch(e){}
     h+="</div>";
   }
   h+="</div></div>";
@@ -9890,7 +9970,7 @@ function mostraGiorno(ds){
         html += '</div>';
       });
     }
-    mgTurnoEl.innerHTML = html;
+    mgTurnoEl.innerHTML = html + _straordSheetHTML(ds);
   }
 
   // -- Card 3: To-Do del giorno --
@@ -14518,6 +14598,14 @@ document.addEventListener('DOMContentLoaded', function(){
   /* §43 — griglie tipi turno pronte per entrambi i modali */
   try { _renderGrigliaTipi('mt-griglia-tipi', 'nuovo'); } catch(e){}
   try { _renderGrigliaTipi('mmt-griglia-tipi', 'mod'); } catch(e){}
+  /* §45 — accesso biometrico RIMOSSO: pulizia delle chiavi residue (solo ct_bio*).
+     Nessun dato di sessione, turno, straordinario o impostazione viene toccato. */
+  try {
+    for (var _bi = localStorage.length - 1; _bi >= 0; _bi--) {
+      var _bk = localStorage.key(_bi);
+      if (_bk && /^ct_bio/i.test(_bk)) localStorage.removeItem(_bk);
+    }
+  } catch(e){}
 });
 
 // ---- GUIDA INTERATTIVA ----
@@ -16513,11 +16601,6 @@ var AuthModule = (function() {
         AuthModule.renderGestioneMemebri();
         _ripristinaPagina();
         if(window.FirebaseModule) window.FirebaseModule.onLogin(AuthModule.getSession()).catch(function(e){ console.warn('onLogin bg:', e.message); });
-        // Offri registrazione biometrica (solo se non già registrata)
-        if (window.BiometricModule) {
-          var _nomeCompleto = ((profile.nome||'') + ' ' + (profile.cognome||'')).trim();
-          BiometricModule.offerEnrollment(fbUser.uid, fbUser.email, _nomeCompleto);
-        }
       } catch(fbErr) {
         var msg = fbErr.code === 'auth/invalid-credential' || fbErr.code === 'auth/wrong-password' || fbErr.code === 'auth/user-not-found'
           ? 'Credenziali non valide'
@@ -16690,60 +16773,6 @@ var AuthModule = (function() {
     // utente sullo stesso dispositivo) veda dati o schermate obsolete.
     _purgeLocalData: function(){ return _nfPurgeLocalData(); },
 
-    // -- Login biometrico (WebAuthn) --
-    // Chiamato da BiometricModule dopo autenticazione biometrica riuscita.
-    // Ripristina la sessione senza richiedere email+password.
-    loginWithBiometric: async function(userId, email) {
-      try {
-        ctSpinner(true, 'Verifica biometrica...');
-        // Recupera il profilo da Firebase usando l'UID salvato
-        var profile = null;
-        if (window.FirebaseModule) {
-          profile = await window.FirebaseModule.getUserProfile(userId);
-        }
-        if (!profile) {
-          // Fallback: usa ct_me se disponibile e corrisponde
-          var cached = lsG('ct_me', null);
-          if (cached && (cached.uid === userId || cached.email === email)) profile = cached;
-        }
-        if (!profile) {
-          ctSpinner(false);
-          if (typeof toast === 'function') toast('Sessione scaduta. Effettua il login manuale.', 'err');
-          if (window.BiometricModule) window.BiometricModule.removeCredential();
-          _showOverlay('login');
-          return;
-        }
-        if (profile.stato === 'pending' || profile.stato === 'rejected') {
-          ctSpinner(false);
-          if (typeof toast === 'function') toast('Account non attivo. Contatta il Comandante.', 'err');
-          _showOverlay('login');
-          return;
-        }
-        _saveSession({
-          userId: userId, email: email,
-          ruolo: profile.ruolo || 'addetto',
-          reparto: profile.reparto || '',
-          nome: profile.nome || '', cognome: profile.cognome || '',
-          loginAt: new Date().toISOString(), isDebug: false
-        });
-        if (!profile.id) profile.id = userId;
-        profile.uid = userId;
-        lsS('ct_me', profile);
-        ctSpinner(false);
-        _hideOverlay();
-        if (typeof aggUI === 'function') aggUI();
-        if (typeof aggiornaWidget === 'function') aggiornaWidget();
-        if (typeof renderDash === 'function') renderDash();
-        AuthModule.renderGestioneMemebri();
-        _ripristinaPagina();
-        if (window.FirebaseModule) window.FirebaseModule.onLogin(AuthModule.getSession()).catch(function(e){ console.warn('onLogin bio:', e.message); });
-      } catch(e) {
-        ctSpinner(false);
-        console.warn('[BiometricLogin]', e);
-        if (typeof toast === 'function') toast('Errore accesso biometrico. Usa email e password.', 'err');
-        _showOverlay('login');
-      }
-    },
 
     // -- Render Gestione Membri section (called from aggUI) --
 
