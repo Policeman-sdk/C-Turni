@@ -1781,8 +1781,20 @@ window.FirebaseModule = {
     } catch(e) { console.error('[FCM] Errore initFCM:', e.message, e); window._fcmRunning = false; }
   },
 
+  // ── §46 · Lettura una-tantum dei turni del reparto (per la verifica notifiche) ──
+  fetchTurniOnce: async function(reparto) {
+    try {
+      var rep = reparto || _reparto();
+      if(!rep) return null;
+      var snap = await getDocs(collection(db, 'reparti', rep, 'turni'));
+      var out = [];
+      snap.forEach(function(d){ var v = d.data(); if(v) { if(!v.id) v.id = d.id; out.push(v); } });
+      return out;
+    } catch(e) { console.warn('[fetchTurniOnce]', e && e.message); return null; }
+  },
+
   // ── FCM: schedula push scrivendo su Firestore (letta da Cloud Function/Extension) ──
-  schedulePush: async function(uid, title, body, scheduleISO) {
+  schedulePush: async function(uid, title, body, scheduleISO, notifTag) {
     try {
       // ID deterministico: evita duplicati per stesso utente+titolo+giorno
       var dayKey = (scheduleISO || new Date().toISOString()).slice(0, 10);
@@ -1792,6 +1804,8 @@ window.FirebaseModule = {
         scheduleAt: scheduleISO || new Date().toISOString(),
         inviata: false, creatoIl: new Date().toISOString()
       };
+      /* §46 — tag deterministico: usato dal sender e dal SW per la deduplica */
+      if(notifTag) data.tag = String(notifTag);
       // Push verso un altro utente: serve il campo `reparto` (rules: solo il Comando del reparto)
       var myUid = null, myRep = null;
       try {

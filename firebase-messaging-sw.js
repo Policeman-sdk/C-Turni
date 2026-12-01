@@ -1,15 +1,15 @@
-// firebase-messaging-sw.js — C-Turni v5.9.0 · offline app shell + notifiche FCM
+// firebase-messaging-sw.js — C-Turni v5.10.0 · offline app shell + notifiche FCM
 // §41 — ANTI-STALE: skipWaiting in install, clients.claim in activate,
 // network-first con `cache: 'no-cache'` per HTML/JS/CSS/manifest, mai caching
 // di Firestore/Auth/API esterne. Nessun dato utente viene toccato.
 importScripts('https://www.gstatic.com/firebasejs/11.8.1/firebase-app-compat.js');
 importScripts('https://www.gstatic.com/firebasejs/11.8.1/firebase-messaging-compat.js');
 
-const CACHE_NAME = 'c-turni-v5.9.0';
+const CACHE_NAME = 'c-turni-v5.10.0';
 const APP_SHELL = [
-  './', './index.html', './style.css?v=5.9.0', './db.js?v=1.0.0',
-  './state.js?v=1.0.0', './app.js?v=5.9.0',
-  './firebase-manager.js?v=5.9.0',
+  './', './index.html', './style.css?v=5.10.0', './db.js?v=1.0.0',
+  './state.js?v=1.0.0', './app.js?v=5.10.0',
+  './firebase-manager.js?v=5.10.0',
   './manifest.json', './icon-192.png', './icon-512.png',
   './Game/carabiniere-runner.js?v=2.0.0'
 ];
@@ -90,13 +90,6 @@ self.addEventListener('fetch', function(event) {
   }));
 });
 
-// Ulteriore sicurezza: il client può chiedere l'attivazione immediata.
-self.addEventListener('message', function(event) {
-  var data = event.data || {};
-  if (data && data.type === 'SKIP_WAITING') {
-    self.skipWaiting();
-  }
-});
 
 firebase.initializeApp({
   apiKey:            "AIzaSyCKwzJACHHoWqqsqA9s_fGsajIdVJgZ5n4",
@@ -111,21 +104,150 @@ const messaging = firebase.messaging();
 
 // NOTA BENE: Nessun 'onBackgroundMessage' con 'showNotification'
 // per evitare conflitti e notifiche doppie. Firebase ci pensa da solo!
+// ══════════════════════════════════════════════════════════════════════
+// §46 · NOTIFICHE IBRIDE — registro invii, coda, click che apre l'app
+// ══════════════════════════════════════════════════════════════════════
+var CT_NOTIF_DB = 'ct-notif-db';
+
+function _swIdb(){
+  return new Promise(function(res, rej){
+    var rq = indexedDB.open(CT_NOTIF_DB, 1);
+    rq.onupgradeneeded = function(){
+      var db = rq.result;
+      if(!db.objectStoreNames.contains('sent'))  db.createObjectStore('sent',  { keyPath: 'tag' });
+      if(!db.objectStoreNames.contains('queue')) db.createObjectStore('queue', { keyPath: 'tag' });
+    };
+    rq.onsuccess = function(){ res(rq.result); };
+    rq.onerror = function(){ rej(rq.error); };
+  });
+}
+function _swIdbAll(store){
+  return _swIdb().then(function(db){
+    return new Promise(function(res){
+      var out = [];
+      var tx = db.transaction(store, 'readonly');
+      var rq = tx.objectStore(store).getAll();
+      rq.onsuccess = function(){ res(rq.result || []); };
+      rq.onerror = function(){ res([]); };
+    });
+  }).catch(function(){ return []; });
+}
+function _swIdbPut(store, obj){
+  return _swIdb().then(function(db){
+    return new Promise(function(res){
+      var tx = db.transaction(store, 'readwrite');
+      tx.objectStore(store).put(obj);
+      tx.oncomplete = function(){ res(true); };
+      tx.onerror = function(){ res(false); };
+    });
+  }).catch(function(){ return false; });
+}
+/* Registro: tag già mostrato nelle ultime 12 ore? */
+function _swNotifSeen(tag){
+  if(!tag) return Promise.resolve(false);
+  var cut = Date.now() - 12 * 3600 * 1000;
+  return _swIdbAll('sent').then(function(all){
+    var hit = null;
+    (all || []).forEach(function(r){ if(r && r.tag === tag) hit = r; });
+    if(!hit) return false;
+    return (Number(hit.ts) || 0) > cut;
+  }).catch(function(){ return false; });
+}
+function _swNotifMark(tag){
+  if(!tag) return Promise.resolve(false);
+  return _swIdbPut('sent', { tag: tag, ts: Date.now() });
+}
+
+/* Coda locale → notifica con tag + renotify:false (deduplica anche a livello OS) */
+function _swQueueRun(){
+  var now = Date.now();
+  return _swIdbAll('queue').then(function(all){
+    var jobs = (all || []).filter(function(j){
+      return j && j.tag && Number(j.fireAt) <= now && (now - Number(j.fireAt)) < 6 * 3600 * 1000;
+    });
+    if(!jobs.length) return;
+    return jobs.reduce(function(chain, j){
+      return chain.then(function(){
+        return _swNotifSeen(j.tag).then(function(seen){
+          if(seen) return;
+          return _swNotifMark(j.tag).then(function(){
+            return self.registration.showNotification(j.title || 'C-Turni', {
+              body: j.body || '',
+              icon: './icon-192.png',
+              tag: j.tag,
+              renotify: false,
+              data: { url: j.url || './index.html', tag: j.tag }
+            }).catch(function(){});
+          });
+        });
+      });
+    }, Promise.resolve());
+  }).catch(function(){});
+}
+
+self.addEventListener('message', function(event) {
+  var d = event.data || {};
+  if (d && d.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+    return;
+  }
+  /* §46 — la pagina chiede al SW di processare la coda (anche in background) */
+  if (d && d.type === 'RUN_QUEUE') {
+    event.waitUntil(_swQueueRun());
+  }
+});
+
+/* §46 — push FCM: NON mostriamo nulla (lo fa Firebase), ma registriamo il tag
+   così le notifiche locali non duplicano quella appena arrivata dal server. */
+self.addEventListener('push', function(event) {
+  try {
+    var payload = null;
+    try { payload = event.data ? event.data.json() : null; } catch(e){ payload = null; }
+    var tag = (payload && payload.data && payload.data.tag) ||
+              (payload && payload.notification && payload.notification.tag) || null;
+    if (tag) event.waitUntil(_swNotifMark(tag));
+  } catch(e){}
+});
+
+/* §46 — controllo periodico della coda (dove supportato) */
+try {
+  self.addEventListener('periodicsync', function(event) {
+    if (event.tag === 'ct-notif-check') event.waitUntil(_swQueueRun());
+  });
+} catch(e){}
+
+/* §46 — click sulla notifica: apre l'app sulla sezione giusta */
+function _swTargetTab(url){
+  try {
+    var u = new URL(url || './index.html', self.location.href);
+    var h = (u.hash || '').replace('#', '').toLowerCase();
+    if(h) return h;
+  } catch(e){}
+  return 'dash';
+}
 
 self.addEventListener('notificationclick', function(e) {
   e.notification.close();
-  var url = (e.notification.data && e.notification.data.url) || new URL('./', self.registration.scope).href;
+  var nd = e.notification.data || {};
+  var rawUrl = nd.url || './index.html';
+  var targetUrl;
+  try { targetUrl = new URL(rawUrl, self.location.href).href; }
+  catch(err) { targetUrl = new URL('./index.html', self.location.href).href; }
+  var targetTab = _swTargetTab(rawUrl);
 
   e.waitUntil(
     clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function(cs) {
+      // 1. App già aperta: portala in primo piano e chiedi la tab giusta
       for (var i = 0; i < cs.length; i++) {
-        if (cs[i].url.indexOf(self.registration.scope) === 0 && 'focus' in cs[i]) {
-          return cs[i].focus();
+        var c = cs[i];
+        if (c.url && c.url.indexOf(self.registration.scope) === 0 && 'focus' in c) {
+          try { c.postMessage({ type: 'OPEN_TAB', tab: targetTab }); } catch(err){}
+          return c.focus();
         }
       }
-      if (clients.openWindow) {
-        return clients.openWindow(url);
-      }
+      // 2. App chiusa: aprila sulla URL di destinazione
+      if (clients.openWindow) return clients.openWindow(targetUrl);
     })
   );
 });
+

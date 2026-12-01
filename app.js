@@ -2,20 +2,18 @@
 // §41 · VERSIONE APP + CHANGELOG — unico punto da aggiornare a ogni rilascio.
 // Deve restare allineato a: `?v=` in index.html e CACHE_NAME nel SW.
 // ══════════════════════════════════════════════════════════════════════
-var CT_APP_VERSION = '5.9.0';
+var CT_APP_VERSION = '5.10.0';
 var CT_CHANGELOG = {
   version: CT_APP_VERSION,
   date: 'Novembre 2026',
   title: 'Novità in C-Turni',
   items: [
-    { icon: '🔎', badge: 'Novità', title: 'Filtro nel Calendario',
-      desc: 'Pillole Tutti / Solo i miei e selettore collega: griglia e dettaglio si aggiornano subito.' },
-    { icon: '⚡', badge: 'Novità', title: 'Straordinari a calendario',
-      desc: 'Badge con le ore sulle celle del giorno e card dedicata nel Dettaglio Giorno, con modifica rapida.' },
-    { icon: '🛡️', badge: 'Fix', title: 'OBBM e OBBP di nuovo disponibili',
-      desc: 'Ripristinati nei menu Nuovo Turno e Modifica Turno, con orari e classificazione corretti.' },
-    { icon: '🧿', badge: 'Fix', title: 'Accesso biometrico rimosso',
-      desc: 'Eliminata la funzione (Face ID / impronta) per maggiore stabilità: si accede con email e password.' }
+    { icon: '🔔', badge: 'Novità', title: 'Notifiche ibride',
+      desc: 'La coda gira sul telefono e, prima di avvisarti, verifica su Firebase che il turno esista ancora: se è cambiato usa i dati reali.' },
+    { icon: '🚫', badge: 'Fix', title: 'Zero notifiche duplicate',
+      desc: 'Tag univoco per evento e registro degli invii condiviso tra app e push: lo stesso avviso non arriva più due volte.' },
+    { icon: '👆', badge: 'Novità', title: 'Tocca e apri',
+      desc: 'Toccando una notifica l\'app si apre direttamente sulla sezione giusta (Calendario, Agenda o Dashboard).' }
   ]
 };
 
@@ -1764,7 +1762,7 @@ function salvaBacheca(){
       if(!mu || String(mu) === myUid) return;
       _cambioTurnoNotifica(mu, '📢 ' + avviso.titolo, avviso.testo || 'Nuovo avviso in bacheca del comando', '📢');
       if(avviso.urgente && window.FirebaseModule && typeof window.FirebaseModule.schedulePush === 'function'){
-        try { window.FirebaseModule.schedulePush(mu, '📢 ' + avviso.titolo, avviso.testo || 'Avviso del comando').catch(function(){}); } catch(err){}
+        try { window.FirebaseModule.schedulePush(mu, '📢 ' + avviso.titolo, avviso.testo || 'Avviso del comando', new Date().toISOString(), _nfTagBacheca(avviso.id)).catch(function(){}); } catch(err){}
       }
     });
   }
@@ -2704,6 +2702,8 @@ window.addEventListener("DOMContentLoaded",function(){
         if(typeof renderPermessiStudio === 'function') renderPermessiStudio();
         if(typeof _nfRenderOreUI === 'function') _nfRenderOreUI();
         if(typeof renderCal === 'function') renderCal();
+        /* §46 — ricostruisci la coda notifiche dai dati aggiornati */
+        try { if(typeof _nfNotifQueueRebuild === 'function') _nfNotifQueueRebuild(); } catch(e){}
       });
     });
 
@@ -2727,6 +2727,8 @@ window.addEventListener("DOMContentLoaded",function(){
     AppState.on('change:ct_ag', function() {
       _nfBatchRender('ct_ag', function() {
         if(typeof renderAgenda === 'function') renderAgenda();
+        /* §46 — coda notifiche anche per l'agenda */
+        try { if(typeof _nfNotifQueueRebuild === 'function') _nfNotifQueueRebuild(); } catch(e){}
       });
     });
 
@@ -2794,6 +2796,317 @@ function _turniMieiUnici(T, me){
   return out;
 }
 
+/* ══════════════════════════════════════════════════════════════════════
+   §46 · NOTIFICHE IBRIDE — tag deterministico, registro invii (localStorage
+   + IndexedDB), coda locale, verifica rapida su Firebase, apertura app.
+   ══════════════════════════════════════════════════════════════════════ */
+var CT_NOTIF_DB = 'ct-notif-db';
+
+function _nfIdb(){
+  return new Promise(function(res, rej){
+    if(!('indexedDB' in window)){ rej(new Error('no idb')); return; }
+    var rq = indexedDB.open(CT_NOTIF_DB, 1);
+    rq.onupgradeneeded = function(){
+      var db = rq.result;
+      if(!db.objectStoreNames.contains('sent'))  db.createObjectStore('sent',  { keyPath: 'tag' });
+      if(!db.objectStoreNames.contains('queue')) db.createObjectStore('queue', { keyPath: 'tag' });
+    };
+    rq.onsuccess = function(){ res(rq.result); };
+    rq.onerror = function(){ rej(rq.error); };
+  });
+}
+function _nfIdbAll(store){
+  return _nfIdb().then(function(db){
+    return new Promise(function(res){
+      var rq = db.transaction(store, 'readonly').objectStore(store).getAll();
+      rq.onsuccess = function(){ res(rq.result || []); };
+      rq.onerror = function(){ res([]); };
+    });
+  }).catch(function(){ return []; });
+}
+function _nfIdbPut(store, obj){
+  return _nfIdb().then(function(db){
+    return new Promise(function(res){
+      var tx = db.transaction(store, 'readwrite');
+      tx.objectStore(store).put(obj);
+      tx.oncomplete = function(){ res(true); };
+      tx.onerror = function(){ res(false); };
+    });
+  }).catch(function(){ return false; });
+}
+function _nfIdbClear(store){
+  return _nfIdb().then(function(db){
+    return new Promise(function(res){
+      var tx = db.transaction(store, 'readwrite');
+      tx.objectStore(store).clear();
+      tx.oncomplete = function(){ res(true); };
+      tx.onerror = function(){ res(false); };
+    });
+  }).catch(function(){ return false; });
+}
+
+/* Tag deterministici (identici lato locale e lato push FCM) */
+function _nfTagTurno(t){
+  var iso = (_nfNormDataISO(t && t.data) || '').slice(0, 10);
+  var cod = _nfCodPulito(t && (t.codice || t.tipo)).toUpperCase();
+  return 'ct-turno-' + iso + '-' + cod;
+}
+function _nfTagAgenda(id){ return 'ct-ag-' + String(id); }
+function _nfTagBacheca(id){ return 'ct-bacheca-' + String(id); }
+function _nfTagTodo(id){ return 'ct-td-' + String(id); }
+
+/* Registro invii: localStorage (veloce) + IDB (condiviso col Service Worker) */
+function _nfSentMap(){
+  var raw = null;
+  try { raw = JSON.parse(localStorage.getItem('ct_notif_sent') || 'null'); } catch(e){ raw = null; }
+  if(Array.isArray(raw)){                      // migrazione dal vecchio array
+    var m = {};
+    raw.forEach(function(k){ m[String(k)] = Date.now(); });
+    _nfSentSave(m);
+    return m;
+  }
+  return (raw && typeof raw === 'object') ? raw : {};
+}
+function _nfSentSave(m){
+  try { localStorage.setItem('ct_notif_sent', JSON.stringify(m)); } catch(e){}
+}
+/* Tag già notificato? Finestra predefinita 12 ore; pulizia a 7 giorni. */
+function _nfNotifSeen(tag, winMs){
+  if(!tag) return false;
+  var m = _nfSentMap();
+  var ts = Number(m[tag]) || 0;
+  if(!ts) return false;
+  var w = winMs || (12 * 3600 * 1000);
+  if((Date.now() - ts) > w){ delete m[tag]; _nfSentSave(m); return false; }
+  return true;
+}
+function _nfNotifMark(tag){
+  if(!tag) return;
+  var m = _nfSentMap();
+  m[tag] = Date.now();
+  var cut = Date.now() - 7 * 24 * 3600 * 1000;
+  Object.keys(m).forEach(function(k){ if(!(Number(m[k]) > cut)) delete m[k]; });
+  _nfSentSave(m);
+  try { _nfIdbPut('sent', { tag: tag, ts: m[tag] }); } catch(e){}
+}
+/* Importa nel localStorage i tag marcati dal Service Worker (IDB). */
+function _nfNotifSyncFromIdb(){
+  return _nfIdbAll('sent').then(function(all){
+    if(!all || !all.length) return;
+    var m = _nfSentMap(), chg = false;
+    all.forEach(function(r){
+      if(r && r.tag && !m[r.tag]){ m[r.tag] = Number(r.ts) || Date.now(); chg = true; }
+    });
+    if(chg) _nfSentSave(m);
+  }).catch(function(){});
+}
+
+/* Mostra una notifica con tag + renotify:false (mai doppioni a livello OS). */
+function _nfShow(title, opts){
+  opts = opts || {};
+  var tag = opts.tag || '';
+  if(tag && _nfNotifSeen(tag)) return false;
+  if(tag) _nfNotifMark(tag);
+  var o = {
+    body: opts.body || '',
+    icon: opts.icon || _NOTIF_ICON,
+    tag: tag || undefined,
+    renotify: false,
+    data: { url: opts.url || './index.html', tag: tag }
+  };
+  try {
+    if('serviceWorker' in navigator && navigator.serviceWorker.ready){
+      navigator.serviceWorker.ready.then(function(reg){
+        try { reg.showNotification(title, o); } catch(e){}
+      }).catch(function(){});
+      return true;
+    }
+  } catch(e){}
+  try {
+    if('Notification' in window && Notification.permission === 'granted'){
+      new Notification(title, o);
+      return true;
+    }
+  } catch(e){}
+  return false;
+}
+
+/* ── Coda locale dei prossimi 7 giorni (turni + agenda) in IndexedDB ── */
+function _nfNotifQueueRebuild(_force){
+  try {
+    if(!_force && (!('Notification' in window) || Notification.permission !== 'granted')) return Promise.resolve(0);
+    var me = lsG('ct_me', null);
+    if(!me) return Promise.resolve(0);
+    var prefs  = lsG('ct_notif_prefs', {});
+    var preMin = parseInt(lsG('ct_notif_pre', 60), 10);
+    if(isNaN(preMin) || preMin < 0) preMin = 60;
+    var T   = _turniMieiUnici(lsG('ct_t', []), me);
+    var AG  = lsG('ct_ag', []) || [];
+    var now = new Date();
+    var jobs = [];
+    var ORI = { mattina: '06:00', pomeriggio: '14:00', notte: '22:00' };
+    for(var d = 0; d <= 7; d++){
+      var dt = new Date(now.getTime());
+      dt.setDate(dt.getDate() + d);
+      var ds = dt.getFullYear() + '-' + ('0'+(dt.getMonth()+1)).slice(-2) + '-' + ('0'+dt.getDate()).slice(-2);
+
+      if(prefs.preturno !== false && preMin > 0){
+        T.filter(function(t){ return t && t.data === ds; }).forEach(function(t){
+          var orStr = (t.orario && String(t.orario).split('-')[0].trim()) || ORI[t.tipo] || '';
+          if(!/^\d{1,2}:\d{2}$/.test(orStr)) return;
+          var p  = orStr.split(':');
+          var at = new Date(ds.replace(/-/g, '/'));
+          at.setHours(parseInt(p[0],10), parseInt(p[1],10), 0, 0);
+          var fireAt = at.getTime() - preMin * 60000;
+          if(fireAt <= Date.now()) return;
+          var cod = _nfCodPulito(t.codice || t.tipo).toUpperCase();
+          jobs.push({
+            tag: _nfTagTurno(t), fireAt: fireAt,
+            title: '⏰ C-Turni — Turno ' + cod,
+            body: 'Inizio alle ' + orStr + (t.orario ? ' · ' + t.orario : ''),
+            url: './index.html#cal', tipo: 'turno',
+            refId: String(t.id || ''), dataISO: ds
+          });
+        });
+      }
+
+      if(prefs.agenda !== false){
+        AG.filter(function(a){ return a && a.data === ds; }).forEach(function(a){
+          var orA = String(a.ora || '').trim();
+          var at2 = new Date(ds.replace(/-/g, '/'));
+          if(/^\d{1,2}:\d{2}$/.test(orA)){
+            var q = orA.split(':');
+            at2.setHours(parseInt(q[0],10), parseInt(q[1],10), 0, 0);
+          } else at2.setHours(8, 0, 0, 0);
+          var fa = at2.getTime() - 30 * 60000;
+          if(fa <= Date.now()) return;
+          jobs.push({
+            tag: _nfTagAgenda(a.id), fireAt: fa,
+            title: '📅 ' + (a.tit || 'Appuntamento'),
+            body: (orA ? orA + ' · ' : '') + (a.luogo || 'Agenda'),
+            url: './index.html#ag', tipo: 'agenda',
+            refId: String(a.id || ''), dataISO: ds
+          });
+        });
+      }
+    }
+    return _nfIdbClear('queue').then(function(){
+      return jobs.reduce(function(ch, j){ return ch.then(function(){ return _nfIdbPut('queue', j); }); }, Promise.resolve(true));
+    }).then(function(){ return jobs.length; }).catch(function(){ return 0; });
+  } catch(e){ return Promise.resolve(0); }
+}
+
+/* Verifica rapida su Firestore (max 2.5s). true = usa i dati locali,
+   false = evento eliminato (non notificare), oggetto = dati aggiornati. */
+function _nfNotifVerify(j){
+  return new Promise(function(resolve){
+    var settled = false;
+    var done = function(v){ if(!settled){ settled = true; resolve(v); } };
+    var timer = setTimeout(function(){ done(true); }, 2500);
+    try {
+      if(j.tipo !== 'turno'){ clearTimeout(timer); done(true); return; }
+      if(!navigator.onLine){ clearTimeout(timer); done(true); return; }
+      var sess = lsG('ct_session', null);
+      if(!sess || !sess.userId || !window.FirebaseModule || !window.FirebaseModule.fetchTurniOnce){
+        clearTimeout(timer); done(true); return;
+      }
+      window.FirebaseModule.fetchTurniOnce().then(function(list){
+        clearTimeout(timer);
+        if(!list || !list.length){ done(true); return; }
+        var hit = null;
+        list.forEach(function(x){ if(!hit && x && String(x.id) === String(j.refId)) hit = x; });
+        if(!hit){
+          list.forEach(function(x){
+            if(hit || !x) return;
+            var iso = (_nfNormDataISO(x.data) || '').slice(0,10);
+            if(iso === j.dataISO && _nfTagTurno(x) === j.tag) hit = x;
+          });
+        }
+        if(!hit){ done(false); return; }
+        var cod = _nfCodPulito(hit.codice || hit.tipo).toUpperCase();
+        var o   = String(hit.orario || '').trim();
+        done({ title: '⏰ C-Turni — Turno ' + cod,
+               body: (o ? 'Orario ' + o : 'Turno aggiornato'),
+               url: './index.html#cal' });
+      }).catch(function(){ clearTimeout(timer); done(true); });
+    } catch(e){ clearTimeout(timer); done(true); }
+  });
+}
+
+/* Esegue la coda: dedupe → verifica → notifica */
+function _nfNotifQueueRun(_force){
+  try {
+    if(!_force && (!('Notification' in window) || Notification.permission !== 'granted')) return;
+    var now = Date.now();
+    _nfNotifSyncFromIdb().then(function(){ return _nfIdbAll('queue'); }).then(function(all){
+      var due = (all || []).filter(function(j){
+        return j && j.tag && Number(j.fireAt) <= now && (now - Number(j.fireAt)) < 6 * 3600 * 1000;
+      });
+      if(!due.length) return;
+      return due.reduce(function(ch, j){
+        return ch.then(function(){
+          if(_nfNotifSeen(j.tag)) return;
+          return _nfNotifVerify(j).then(function(res){
+            if(res === false){ _nfNotifMark(j.tag); return; }
+            var job = (res && typeof res === 'object') ? res : j;
+            _nfShow(job.title, { body: job.body, tag: j.tag, url: job.url || j.url });
+          });
+        });
+      }, Promise.resolve());
+    }).catch(function(){});
+  } catch(e){}
+}
+
+var _nfNotifStarted = false;
+function _nfNotifQueueStart(){
+  if(_nfNotifStarted) return;
+  _nfNotifStarted = true;
+  var run = function(){ try { _nfNotifQueueRun(); } catch(e){} };
+  setTimeout(function(){ _nfNotifQueueRebuild().then(run); }, 4000);
+  document.addEventListener('visibilitychange', function(){
+    if(document.visibilityState === 'visible') _nfNotifQueueRebuild().then(run);
+  });
+  setInterval(function(){
+    if(document.visibilityState === 'visible') run();
+  }, 5 * 60 * 1000);
+  try {
+    if('serviceWorker' in navigator){
+      navigator.serviceWorker.ready.then(function(reg){
+        try {
+          if(reg.periodicSync && reg.periodicSync.register){
+            reg.periodicSync.register('ct-notif-check', { minInterval: 15 * 60 * 1000 }).catch(function(){});
+          }
+        } catch(e){}
+        try { if(reg.active) reg.active.postMessage({ type: 'RUN_QUEUE' }); } catch(e){}
+      }).catch(function(){});
+    }
+  } catch(e){}
+}
+
+/* Apertura della tab richiesta da notifica (postMessage) o da hash URL */
+function _nfTabDaHash(){
+  try {
+    var h = String(location.hash || '').replace('#', '').toLowerCase().trim();
+    if(!h) return;
+    var map = { cal:'cal', calendario:'cal', ag:'ag', agenda:'ag', dash:'dash', home:'dash',
+                comando:'comando', cmd:'comando', imp:'imp', impostazioni:'imp',
+                rep:'rep', pers:'pers', turni:'turni', membri:'membri' };
+    var t = map[h];
+    if(t && typeof vaiBN === 'function'){
+      setTimeout(function(){ try { vaiBN(t, 0); } catch(e){} }, 500);
+    }
+  } catch(e){}
+}
+try {
+  if('serviceWorker' in navigator){
+    navigator.serviceWorker.addEventListener('message', function(ev){
+      var d = ev.data || {};
+      if(d && d.type === 'OPEN_TAB' && d.tab){ try { vaiBN(d.tab, 0); } catch(e){} }
+    });
+  }
+  window.addEventListener('hashchange', _nfTabDaHash);
+} catch(e){}
+
 function controllaNotifiche(){
   if(Notification.permission!=="granted")return;
   var me=lsG("ct_me",null);if(!me)return;
@@ -2805,7 +3118,6 @@ function controllaNotifiche(){
   var T=_turniMieiUnici(lsG("ct_t",[]), me);
   var ORI={mattina:"06:00",pomeriggio:"14:00",notte:"22:00"};
   var now=new Date();
-  var notif=lsG("ct_notif_sent",[]);
   for(var dayOff=0; dayOff<=1; dayOff++){
     var checkDate=new Date(now);checkDate.setDate(checkDate.getDate()+dayOff);
     var ds=checkDate.getFullYear()+'-'+('0'+(checkDate.getMonth()+1)).slice(-2)+'-'+('0'+checkDate.getDate()).slice(-2);
@@ -2816,17 +3128,13 @@ function controllaNotifiche(){
       var turnoTime=new Date(ds.replace(/-/g,'/'));
       turnoTime.setHours(parseInt(parts[0],10),parseInt(parts[1],10),0,0);
       var diff=(turnoTime-now)/60000;
-      // Chiave di dedup sull'IDENTITÀ del turno (pid/uid + data + tipo), non
-      // sull'id del documento: così un turno duplicato non notifica due volte.
-      var notifId=[String(t.pid||t.uid||t.ownerUid||''),t.data,t.tipo||'',preMin].join('_');
-      if(diff>0&&diff<=(preMin+5)&&notif.indexOf(notifId)===-1){
+      /* §46 — tag DETERMINISTICO + registro invii: un solo avviso per turno
+         (12h di finestra), identico a quello usato dalla push FCM. */
+      var notifTag=_nfTagTurno(t);
+      if(diff>0&&diff<=(preMin+5)&&!_nfNotifSeen(notifTag)){
         var titoloPre="\u23F0 C-Turni \u2014 Turno tra "+(diff>=60?Math.round(diff/60)+"h":Math.round(diff)+" min");
         var bodyPre="Turno "+(t.codice||t.tipo||'').toUpperCase()+" alle "+orStr;
-        // FIX notifiche doppie: solo notifica locale in-app.
-        // La push FCM è già schedulata da schedulaPreTurniFirebase — non duplicare qui.
-        if("Notification" in window && Notification.permission==="granted")
-          new Notification(titoloPre,{body:bodyPre,icon:_NOTIF_ICON});
-        notif.push(notifId);lsS("ct_notif_sent",notif);
+        _nfShow(titoloPre,{ body: bodyPre, tag: notifTag, url:'./index.html#cal' });
       }
     });
   }
@@ -2873,7 +3181,7 @@ function schedulaPreTurniFirebase(){
       if(scheduled.indexOf(pushId)!==-1)return;
       var titoloPre="\u23F0 C-Turni \u2014 Turno tra "+(preMin>=60?Math.round(preMin/60)+"h":preMin+" min");
       var bodyPre="Turno "+(t.codice||t.tipo||'').toUpperCase()+" alle "+orStr;
-      window.FirebaseModule.schedulePush(sess.userId,titoloPre,bodyPre,scheduleAt.toISOString()).catch(function(){});
+      window.FirebaseModule.schedulePush(sess.userId,titoloPre,bodyPre,scheduleAt.toISOString(),_nfTagTurno(t)).catch(function(){});
       scheduled.push(pushId);
     });
   }
@@ -4457,7 +4765,7 @@ function scheduleNotifMattutina(){
         var bodyMat="Oggi hai il turno "+(titoliN[t.tipo]||t.tipo)+" | "+(t.orario||"");
         var sess2=lsG("ct_session",null);
         if(sess2&&sess2.userId&&window.FirebaseModule){
-          window.FirebaseModule.schedulePush(sess2.userId,titoloMat,bodyMat,target.toISOString()).catch(function(){});
+          window.FirebaseModule.schedulePush(sess2.userId,titoloMat,bodyMat,target.toISOString(),'ct-mattina-'+target.toISOString().slice(0,10)).catch(function(){});
           localStorage.setItem(_matKey,'1');
           // Pulisci chiavi vecchie (>2 giorni fa)
           var ieri=new Date(target);ieri.setDate(ieri.getDate()-2);
@@ -4480,7 +4788,7 @@ function scheduleNotifMattutina(){
       var titoloMat2="C-Turni \u2014 Buongiorno "+me2.nome;
       var bodyMat2="Oggi hai il turno "+(titoliN2[t2.tipo]||t2.tipo)+" | "+(t2.orario||"");
       if("Notification" in window && Notification.permission==="granted")
-        new Notification(titoloMat2,{body:bodyMat2,icon:_NOTIF_ICON});
+        _nfShow(titoloMat2,{ body: bodyMat2, tag: 'ct-mattina-'+oggiStr, url:'./index.html#dash' });
     }
   },Math.min(ms,2147483647));
   caricaFontSize();
@@ -5565,16 +5873,17 @@ function schedulaNotifTodo(item){
   function _doSchedule(){
     var sess=lsG("ct_session",null);
     if(sess&&sess.userId&&window.FirebaseModule&&typeof window.FirebaseModule.schedulePush==="function"){
-      window.FirebaseModule.schedulePush(sess.userId,titolo,body,dt.toISOString()).catch(function(e){console.warn("schedulePush todo:",e.message);});
+      window.FirebaseModule.schedulePush(sess.userId,titolo,body,dt.toISOString(),_nfTagTodo(item && item.id ? item.id : (titolo||''))).catch(function(e){console.warn("schedulePush todo:",e.message);});
     } else {
       setTimeout(_doSchedule, 2000);
     }
   }
   _doSchedule();
-  // Notifica locale se app aperta
+  // Notifica locale se app aperta (§46 — stessa tag della push: niente doppioni)
   if("Notification" in window && Notification.permission==="granted"){
+    var _tgTodo = _nfTagTodo(item.id != null ? item.id : titolo);
     setTimeout(function(){
-      new Notification(titolo,{body:body,icon:_NOTIF_ICON});
+      _nfShow(titolo,{ body: body, tag: _tgTodo, url:'./index.html#ag' });
     },Math.min(ms,2147483647));
   }
 }
@@ -5656,15 +5965,16 @@ function schedulaNotifAgenda(item){
   function _doScheduleAg(){
     var sess=lsG("ct_session",null);
     if(sess&&sess.userId&&window.FirebaseModule&&typeof window.FirebaseModule.schedulePush==="function"){
-      window.FirebaseModule.schedulePush(sess.userId,titoloAg,bodyAg,scheduleAt.toISOString()).catch(function(e){console.warn("schedulePush agenda:",e.message);});
+      window.FirebaseModule.schedulePush(sess.userId,titoloAg,bodyAg,scheduleAt.toISOString(),_nfTagAgenda(item.id)).catch(function(e){console.warn("schedulePush agenda:",e.message);});
     } else {
       setTimeout(_doScheduleAg, 2000);
     }
   }
   _doScheduleAg();
   if("Notification" in window && Notification.permission==="granted"){
+    var _tgAg = _nfTagAgenda(item.id);
     setTimeout(function(){
-      new Notification(titoloAg,{body:bodyAg,icon:_NOTIF_ICON});
+      _nfShow(titoloAg,{ body: bodyAg, tag: _tgAg, url:'./index.html#ag' });
     },Math.min(ms,2147483647));
   }
 }
@@ -14186,14 +14496,15 @@ function _schedulaNotifPrecisa(titolo, data, ora) {
   var dt = new Date(data + 'T' + ora + ':00');
   var ms = dt - Date.now();
   if (ms <= 0) return;
-  // Schedula push FCM subito con orario preciso
+  // Schedula push FCM subito con orario preciso (§46 — tag deterministico)
   var sess=lsG("ct_session",null);
+  var _tgRem = 'ct-rem-' + dt.toISOString().slice(0,13);
   if(sess&&sess.userId&&window.FirebaseModule)
-    window.FirebaseModule.schedulePush(sess.userId,titolo,'\u23F0 Promemoria C-Turni',dt.toISOString()).catch(function(){});
+    window.FirebaseModule.schedulePush(sess.userId,titolo,'\u23F0 Promemoria C-Turni',dt.toISOString(),_tgRem).catch(function(){});
   // Notifica locale se app aperta
   if('Notification' in window && Notification.permission==='granted'){
     setTimeout(function(){
-      new Notification(titolo, { body: '\u23F0 Promemoria C-Turni', icon: _NOTIF_ICON });
+      _nfShow(titolo, { body: '\u23F0 Promemoria C-Turni', tag: _tgRem, url: './index.html#ag' });
     }, Math.min(ms, 2147483647));
   }
 }
@@ -14606,6 +14917,10 @@ document.addEventListener('DOMContentLoaded', function(){
       if (_bk && /^ct_bio/i.test(_bk)) localStorage.removeItem(_bk);
     }
   } catch(e){}
+  /* §46 — notifiche ibride: avvio coda, sync registro dal SW e routing da hash */
+  try { if(typeof _nfNotifQueueStart === 'function') _nfNotifQueueStart(); } catch(e){}
+  try { if(typeof _nfNotifSyncFromIdb === 'function') _nfNotifSyncFromIdb(); } catch(e){}
+  try { if(typeof _nfTabDaHash === 'function') setTimeout(_nfTabDaHash, 900); } catch(e){}
 });
 
 // ---- GUIDA INTERATTIVA ----
