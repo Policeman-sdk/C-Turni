@@ -1,15 +1,15 @@
-// firebase-messaging-sw.js — C-Turni v5.13.0 · offline app shell + notifiche FCM
+// firebase-messaging-sw.js — C-Turni v5.13.1 · offline app shell + notifiche FCM
 // §41 — ANTI-STALE: skipWaiting in install, clients.claim in activate,
 // network-first con `cache: 'no-cache'` per HTML/JS/CSS/manifest, mai caching
 // di Firestore/Auth/API esterne. Nessun dato utente viene toccato.
 importScripts('https://www.gstatic.com/firebasejs/11.8.1/firebase-app-compat.js');
 importScripts('https://www.gstatic.com/firebasejs/11.8.1/firebase-messaging-compat.js');
 
-const CACHE_NAME = 'c-turni-v5.13.0';
+const CACHE_NAME = 'c-turni-v5.13.1';
 const APP_SHELL = [
-  './', './index.html', './style.css?v=5.13.0', './db.js?v=1.0.0',
-  './state.js?v=1.0.0', './app.js?v=5.13.0',
-  './firebase-manager.js?v=5.13.0',
+  './', './index.html', './style.css?v=5.13.1', './db.js?v=1.0.0',
+  './state.js?v=1.0.0', './app.js?v=5.13.1',
+  './firebase-manager.js?v=5.13.1',
   './manifest.json', './icon-192.png', './icon-512.png',
   './Game/carabiniere-runner.js?v=2.0.0'
 ];

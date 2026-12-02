@@ -4,14 +4,14 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no,viewport-fit=cover,interactive-widget=resizes-content">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>C-TURNI v5.13.0</title>
+<title>C-TURNI v5.13.1</title>
 <link rel="manifest" href="manifest.json">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="C-Turni">
 <meta name="theme-color" content="#0d1b2a" id="theme-color-meta">
 <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%230d1b2a'/%3E%3Cpolygon points='50,12 56,32 76,32 60,44 66,64 50,52 34,64 40,44 24,32 44,32' fill='%23c8a84b'/%3E%3Ctext x='50' y='88' text-anchor='middle' font-size='28' font-weight='900' font-family='Arial,sans-serif' fill='%23ffffff' letter-spacing='2'%3ECT%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=5.13.0">
+<link rel="stylesheet" href="style.css?v=5.13.1">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 </head>
 <body>
@@ -891,53 +891,6 @@
               <div style="font-size:12.5px;color:var(--txt2);margin-bottom:12px">Straordinari, salvadanaio e permessi orari hanno una schermata dedicata.</div>
               <button class="btn btn-p btn-sm" style="width:auto" onclick="apriSubpag('straord')">⏱️ Apri Straordinari &amp; Salvadanaio</button>
             </div>
-        <div id="rep-tab-straord" style="display:none">
-          <!-- Selettore mese -->
-          <div class="rep-straord-mese">
-            <button class="btn btn-sm btn-g" onclick="straordCambiaMese(-1)" style="width:36px;height:36px;padding:0;flex-shrink:0">‹</button>
-            <div id="straord-mese-lbl" style="flex:1;text-align:center;font-weight:700;font-size:15px"></div>
-            <button class="btn btn-sm btn-g" onclick="straordCambiaMese(+1)" style="width:36px;height:36px;padding:0;flex-shrink:0">›</button>
-          </div>
-
-          <!-- Riepilogo mese -->
-          <div class="rep-straord-summary" id="straord-summary">
-            <div class="rep-straord-total">
-              <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;opacity:.7;margin-bottom:6px">Totale ore straordinario</div>
-              <div id="straord-totale-hdr" style="font-size:40px;font-weight:900;line-height:1">0h 00m</div>
-              <div id="straord-netto-hdr" style="font-size:12px;opacity:.65;margin-top:4px"></div>
-            </div>
-            <div id="straord-cards" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:14px"></div>
-          </div>
-
-          <!-- SALVADANAIO ORE STRAORDINARIO -->
-          <div class="m3-list-group" style="margin-top:14px">
-            <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--border)">
-              <span style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.6px;color:var(--txt2)">🐖 Salvadanaio ore</span>
-              <span id="salv-hd-tot" style="font-size:11px;font-weight:800;color:var(--teal)">0h</span>
-            </div>
-            <div id="salv-disponibili" style="padding:14px 16px;border-bottom:1px solid var(--border)"></div>
-            <div id="salv-mese-corrente" style="padding:14px 16px;border-bottom:1px solid var(--border)"></div>
-            <div id="salv-mesi-passati" style="padding:14px 16px;border-bottom:1px solid var(--border)"></div>
-            <div id="salv-pagati" style="padding:14px 16px"></div>
-            <!-- Input nascosti usati dal datepicker in-app -->
-            <input type="hidden" id="rec-data" value="">
-            <span id="rec-data-lbl" style="display:none"></span>
-          </div>
-
-          <!-- Lista dettaglio con modifica/elimina -->
-          <div class="m3-list-group" style="margin-top:14px">
-            <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--border)">
-              <span style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.6px;color:var(--txt2)">📋 Voci registrate</span>
-              <button class="btn btn-p btn-sm" onclick="apriModalStraord()" style="width:auto;font-size:11px;padding:6px 14px">+ Aggiungi</button>
-            </div>
-            <div id="straord-detail"></div>
-          </div>
-
-          <!-- Condividi -->
-          <button class="btn btn-g" style="width:100%;margin-top:12px;display:flex;align-items:center;justify-content:center;gap:8px;padding:14px" onclick="condividiStraordWA()">
-            <span>💬</span> Condividi su WhatsApp
-          </button>
-        </div>
       </div>
 
       <!-- GESTIONE NUCLEO (solo Comandante) -->
@@ -971,21 +924,7 @@
       <!-- IMPOSTAZIONI -->
       <div id="pag-imp" class="pag">
 <!-- §49 · SOTTO-PAGINE DEDICATE (iOS 27) — Straordinari & Salvadanaio / Ferie & 150h -->
-<div id="subpag-straord" class="imp-subpage" style="display:none">
-  <div class="imp-subpage-bar">
-    <button type="button" class="imp-back" onclick="chiudiSubpag()">‹ Impostazioni</button>
-    <div class="imp-subpage-title">⏱️ Straordinari &amp; Salvadanaio</div>
-  </div>
-  <div id="subpag-straord-body" class="imp-subpage-body"></div>
-</div>
 
-<div id="subpag-ferie" class="imp-subpage" style="display:none">
-  <div class="imp-subpage-bar">
-    <button type="button" class="imp-back" onclick="chiudiSubpag()">‹ Impostazioni</button>
-    <div class="imp-subpage-title">🏖️ Ferie, Licenze &amp; 150h Studio</div>
-  </div>
-  <div id="subpag-ferie-body" class="imp-subpage-body"></div>
-</div>
 
 
         <!-- ═══ ISOLA 1: PROFILO E REPARTO ═══ -->
@@ -1380,71 +1319,6 @@
         <div class="m3-list-group-title">📅 Dati e Orari</div>
         <div class="m3-list-group">
 
-          <!-- Ferie & Licenze -->
-          <div class="m3-row tap" onclick="toggleImpSec('sec-ferie','arr-ferie');renderPermessiStudio();">
-            <div class="m3-row-ico" style="background:rgba(0,188,212,.12)">🏖</div>
-            <div class="m3-row-body"><div class="m3-row-title">Ferie &amp; Licenze</div><div class="m3-row-sub">Gestisci il saldo giorni disponibili</div></div>
-            <div class="m3-row-right" id="arr-ferie">›</div>
-          </div>
-          <div id="sec-ferie" class="imp-sub">
-            <div style="padding:14px;border-top:1px solid var(--border)">
-              <div style="padding:8px 0;background:rgba(41,121,255,.06);border-radius:10px;padding:10px 12px;margin-bottom:12px;font-size:11px;color:var(--txt2);line-height:1.6">
-                ⓘ Le licenze scalano <strong>solo</strong> con turno <strong>Ferie/Licenza</strong>. Si usano prima gli anni più vecchi <em>(FIFO)</em>.
-              </div>
-              <div id="ferie-summary" class="ferie-summary"></div>
-              <div id="ferie-pool-list" style="margin-bottom:10px"></div>
-              <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 14px;background:var(--bg2);border-radius:11px;margin-bottom:12px">
-                <div style="font-size:12px;font-weight:700;color:var(--txt2)">🎯 Monte ferie totale</div>
-                <div style="font-size:22px;font-weight:900;color:var(--teal)" id="ferie-totale">0 gg</div>
-              </div>
-              <button onclick="apriAggiungiAnno()" style="width:100%;padding:12px;border-radius:11px;background:var(--blue);color:#fff;border:none;font-size:14px;font-weight:700;cursor:pointer;appearance:none;-webkit-appearance:none;margin-bottom:8px">+ Aggiungi anno</button>
-              <button onclick="apriScalaManuale()" style="width:100%;padding:11px;border-radius:11px;background:rgba(0,188,212,.12);color:var(--teal);border:1px solid rgba(0,188,212,.3);font-size:13px;font-weight:700;cursor:pointer;appearance:none;-webkit-appearance:none;margin-bottom:12px">− Scala giorni manualmente</button>
-              <div id="studio-card" style="padding:14px;background:linear-gradient(135deg,rgba(41,121,255,.13),rgba(0,188,212,.08));border:1px solid rgba(41,121,255,.25);border-radius:13px;margin-bottom:12px">
-                <div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start">
-                  <div><div style="font-size:13px;font-weight:800;color:var(--txt)">🎓 Permessi studio <span id="studio-anno"></span></div><div style="font-size:11px;color:var(--txt2);margin-top:3px">Ogni turno PSTUDIO utilizza 6 ore.</div></div>
-                  <div style="text-align:right"><div id="studio-rimanenti" style="font-size:25px;font-weight:900;color:var(--blue)">0 h</div><div style="font-size:10px;color:var(--txt2)">rimanenti</div></div>
-                </div>
-                <div style="height:7px;background:var(--bg);border-radius:10px;overflow:hidden;margin:12px 0 7px"><div id="studio-progress" style="height:100%;width:0;background:linear-gradient(90deg,var(--blue),var(--teal));border-radius:10px;transition:width .25s"></div></div>
-                <div id="studio-dettaglio" style="font-size:11px;color:var(--txt2);margin-bottom:10px">Monte ore non attivato.</div>
-                <button id="studio-attiva-btn" onclick="attivaPermessiStudio()" style="width:100%;padding:11px;border-radius:11px;background:var(--blue);color:#fff;border:none;font-size:13px;font-weight:700;cursor:pointer;appearance:none;-webkit-appearance:none">+ Aggiungi 150 ore per quest'anno</button>
-              </div>
-              <div id="popup-anno" style="display:none;background:var(--bg2);border-radius:13px;border:1px solid var(--border);padding:14px;margin-bottom:12px">
-                <div style="font-size:13px;font-weight:700;color:var(--txt);margin-bottom:10px;text-align:center">✎ <span id="popup-anno-label">Anno</span></div>
-                <div style="display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:6px">
-                  <button onclick="stepAnnoEdit(-5)" style="padding:6px 10px;border-radius:20px;background:rgba(200,16,46,.1);border:1px solid rgba(200,16,46,.3);color:var(--red);font-size:12px;cursor:pointer;appearance:none;-webkit-appearance:none">−5</button>
-                  <button onclick="stepAnnoEdit(-1)" style="width:42px;height:42px;border-radius:50%;background:rgba(200,16,46,.15);border:2px solid rgba(200,16,46,.4);color:var(--red);font-size:22px;cursor:pointer;appearance:none;-webkit-appearance:none">−</button>
-                  <div style="text-align:center;min-width:54px"><div style="font-size:44px;font-weight:900;line-height:1" id="popup-anno-n">0</div><div style="font-size:10px;color:var(--txt2)">giorni</div></div>
-                  <button onclick="stepAnnoEdit(+1)" style="width:42px;height:42px;border-radius:50%;background:rgba(0,200,83,.15);border:2px solid rgba(0,200,83,.4);color:var(--green);font-size:22px;cursor:pointer;appearance:none;-webkit-appearance:none">+</button>
-                  <button onclick="stepAnnoEdit(+5)" style="padding:6px 10px;border-radius:20px;background:rgba(0,200,83,.1);border:1px solid rgba(0,200,83,.3);color:var(--green);font-size:12px;cursor:pointer;appearance:none;-webkit-appearance:none">+5</button>
-                </div>
-                <div style="display:flex;gap:8px;margin-top:10px">
-                  <button onclick="salvaAnnoEdit()" style="flex:1;padding:11px;border-radius:10px;background:var(--blue);color:#fff;border:none;font-size:13px;font-weight:700;cursor:pointer;appearance:none;-webkit-appearance:none">💾 Salva</button>
-                  <button onclick="chiudiPopupAnno()" style="flex:1;padding:11px;border-radius:10px;background:var(--bg);color:var(--txt2);border:1px solid var(--border);font-size:13px;cursor:pointer;appearance:none;-webkit-appearance:none">Annulla</button>
-                </div>
-              </div>
-              <div style="margin-bottom:12px">
-                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
-                  <div style="font-size:11px;font-weight:700;color:var(--txt2);text-transform:uppercase;letter-spacing:.5px">🏅 Recuperi festivi</div>
-                  <div style="font-size:20px;font-weight:900;color:var(--gold)" id="rec-extra-n">0</div>
-                </div>
-                <div id="rec-list" style="max-height:200px;overflow-y:auto"></div>
-                <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">
-                  <button class="btn btn-sm" style="width:auto;font-size:11px" onclick="aggRecuperoManuale()">+ Aggiungi manuale</button>
-                  <button class="btn btn-sm" style="width:auto;font-size:11px" onclick="delRecuperi()">🗑 Elimina smarcati</button>
-                </div>
-              </div>
-              <div style="margin-bottom:12px">
-                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
-                  <div style="font-size:11px;font-weight:700;color:var(--txt2);text-transform:uppercase;letter-spacing:.5px">🎉 Festivit&agrave; Soppresse</div>
-                  <div style="font-size:20px;font-weight:900;color:var(--teal)" id="fest-sopp-n">0</div>
-                </div>
-                <div style="font-size:11px;color:var(--txt2);margin-bottom:8px;line-height:1.5">4 giorni l'anno da recuperare (art. 18 CCNL).</div>
-                <div id="fest-sopp-list"></div>
-                <button class="btn btn-sm" onclick="aggFestSopp()" style="width:auto;font-size:11px;margin-top:6px">+ Aggiungi fruizione</button>
-              </div>
-              <div id="ferie-ok" class="smsg">✓ Saldo salvato!</div>
-            </div>
-          </div>
 
           <!-- Esporta PDF -->
           <div class="m3-row tap" onclick="esportaPDF()">
@@ -1530,7 +1404,7 @@
           </div>
           <div class="m3-row tap" onclick="apriWhatsNew()">
             <div class="m3-row-ico" style="background:rgba(41,121,255,.12)">🛠</div>
-            <div class="m3-row-body"><div class="m3-row-title">Versione</div><div class="m3-row-sub" id="imp-ver-sub">C-TURNI v5.13.0 — Emanuele Di Leo</div></div>
+            <div class="m3-row-body"><div class="m3-row-title">Versione</div><div class="m3-row-sub" id="imp-ver-sub">C-TURNI v5.13.1 — Emanuele Di Leo</div></div>
             <div class="m3-row-right">›</div>
           </div>
           <div class="m3-row tap" onclick="_nfControllaAggiornamenti()" style="border-top:1px solid var(--border)">
@@ -2269,6 +2143,132 @@ Seleziona i fogli Excel che vuoi importare. I fogli non selezionati verranno ign
 </div>
 </div>
 
+      <!-- §50 · SCHERMATA DEDICATA — Straordinari & Salvadanaio (figlia di .cont) -->
+      <div id="subpag-straord" class="pag">
+        <div class="imp-subpage-bar">
+          <button type="button" class="imp-back" onclick="chiudiSubpagImp()">‹ Impostazioni</button>
+          <div class="imp-subpage-title">⏱️ Straordinari &amp; Salvadanaio</div>
+        </div>
+        <div id="subpag-straord-body">
+        <div id="rep-tab-straord" style="display:block">
+          <!-- Selettore mese -->
+          <div class="rep-straord-mese">
+            <button class="btn btn-sm btn-g" onclick="straordCambiaMese(-1)" style="width:36px;height:36px;padding:0;flex-shrink:0">‹</button>
+            <div id="straord-mese-lbl" style="flex:1;text-align:center;font-weight:700;font-size:15px"></div>
+            <button class="btn btn-sm btn-g" onclick="straordCambiaMese(+1)" style="width:36px;height:36px;padding:0;flex-shrink:0">›</button>
+          </div>
+
+          <!-- Riepilogo mese -->
+          <div class="rep-straord-summary" id="straord-summary">
+            <div class="rep-straord-total">
+              <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;opacity:.7;margin-bottom:6px">Totale ore straordinario</div>
+              <div id="straord-totale-hdr" style="font-size:40px;font-weight:900;line-height:1">0h 00m</div>
+              <div id="straord-netto-hdr" style="font-size:12px;opacity:.65;margin-top:4px"></div>
+            </div>
+            <div id="straord-cards" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:14px"></div>
+          </div>
+
+          <!-- SALVADANAIO ORE STRAORDINARIO -->
+          <div class="m3-list-group" style="margin-top:14px">
+            <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--border)">
+              <span style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.6px;color:var(--txt2)">🐖 Salvadanaio ore</span>
+              <span id="salv-hd-tot" style="font-size:11px;font-weight:800;color:var(--teal)">0h</span>
+            </div>
+            <div id="salv-disponibili" style="padding:14px 16px;border-bottom:1px solid var(--border)"></div>
+            <div id="salv-mese-corrente" style="padding:14px 16px;border-bottom:1px solid var(--border)"></div>
+            <div id="salv-mesi-passati" style="padding:14px 16px;border-bottom:1px solid var(--border)"></div>
+            <div id="salv-pagati" style="padding:14px 16px"></div>
+            <!-- Input nascosti usati dal datepicker in-app -->
+            <input type="hidden" id="rec-data" value="">
+            <span id="rec-data-lbl" style="display:none"></span>
+          </div>
+
+          <!-- Lista dettaglio con modifica/elimina -->
+          <div class="m3-list-group" style="margin-top:14px">
+            <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--border)">
+              <span style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.6px;color:var(--txt2)">📋 Voci registrate</span>
+              <button class="btn btn-p btn-sm" onclick="apriModalStraord()" style="width:auto;font-size:11px;padding:6px 14px">+ Aggiungi</button>
+            </div>
+            <div id="straord-detail"></div>
+          </div>
+
+          <!-- Condividi -->
+          <button class="btn btn-g" style="width:100%;margin-top:12px;display:flex;align-items:center;justify-content:center;gap:8px;padding:14px" onclick="condividiStraordWA()">
+            <span>💬</span> Condividi su WhatsApp
+          </button>
+        </div>
+        </div>
+      </div>
+
+      <!-- §50 · SCHERMATA DEDICATA — Ferie, Licenze & 150h Studio (figlia di .cont) -->
+      <div id="subpag-ferie" class="pag">
+        <div class="imp-subpage-bar">
+          <button type="button" class="imp-back" onclick="chiudiSubpagImp()">‹ Impostazioni</button>
+          <div class="imp-subpage-title">🏖️ Ferie, Licenze &amp; 150h Studio</div>
+        </div>
+        <div id="subpag-ferie-body">
+        <div id="sec-ferie" class="imp-sub open">
+            <div style="padding:14px;border-top:1px solid var(--border)">
+              <div style="padding:8px 0;background:rgba(41,121,255,.06);border-radius:10px;padding:10px 12px;margin-bottom:12px;font-size:11px;color:var(--txt2);line-height:1.6">
+                ⓘ Le licenze scalano <strong>solo</strong> con turno <strong>Ferie/Licenza</strong>. Si usano prima gli anni più vecchi <em>(FIFO)</em>.
+              </div>
+              <div id="ferie-summary" class="ferie-summary"></div>
+              <div id="ferie-pool-list" style="margin-bottom:10px"></div>
+              <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 14px;background:var(--bg2);border-radius:11px;margin-bottom:12px">
+                <div style="font-size:12px;font-weight:700;color:var(--txt2)">🎯 Monte ferie totale</div>
+                <div style="font-size:22px;font-weight:900;color:var(--teal)" id="ferie-totale">0 gg</div>
+              </div>
+              <button onclick="apriAggiungiAnno()" style="width:100%;padding:12px;border-radius:11px;background:var(--blue);color:#fff;border:none;font-size:14px;font-weight:700;cursor:pointer;appearance:none;-webkit-appearance:none;margin-bottom:8px">+ Aggiungi anno</button>
+              <button onclick="apriScalaManuale()" style="width:100%;padding:11px;border-radius:11px;background:rgba(0,188,212,.12);color:var(--teal);border:1px solid rgba(0,188,212,.3);font-size:13px;font-weight:700;cursor:pointer;appearance:none;-webkit-appearance:none;margin-bottom:12px">− Scala giorni manualmente</button>
+              <div id="studio-card" style="padding:14px;background:linear-gradient(135deg,rgba(41,121,255,.13),rgba(0,188,212,.08));border:1px solid rgba(41,121,255,.25);border-radius:13px;margin-bottom:12px">
+                <div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start">
+                  <div><div style="font-size:13px;font-weight:800;color:var(--txt)">🎓 Permessi studio <span id="studio-anno"></span></div><div style="font-size:11px;color:var(--txt2);margin-top:3px">Ogni turno PSTUDIO utilizza 6 ore.</div></div>
+                  <div style="text-align:right"><div id="studio-rimanenti" style="font-size:25px;font-weight:900;color:var(--blue)">0 h</div><div style="font-size:10px;color:var(--txt2)">rimanenti</div></div>
+                </div>
+                <div style="height:7px;background:var(--bg);border-radius:10px;overflow:hidden;margin:12px 0 7px"><div id="studio-progress" style="height:100%;width:0;background:linear-gradient(90deg,var(--blue),var(--teal));border-radius:10px;transition:width .25s"></div></div>
+                <div id="studio-dettaglio" style="font-size:11px;color:var(--txt2);margin-bottom:10px">Monte ore non attivato.</div>
+                <button id="studio-attiva-btn" onclick="attivaPermessiStudio()" style="width:100%;padding:11px;border-radius:11px;background:var(--blue);color:#fff;border:none;font-size:13px;font-weight:700;cursor:pointer;appearance:none;-webkit-appearance:none">+ Aggiungi 150 ore per quest'anno</button>
+              </div>
+              <div id="popup-anno" style="display:none;background:var(--bg2);border-radius:13px;border:1px solid var(--border);padding:14px;margin-bottom:12px">
+                <div style="font-size:13px;font-weight:700;color:var(--txt);margin-bottom:10px;text-align:center">✎ <span id="popup-anno-label">Anno</span></div>
+                <div style="display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:6px">
+                  <button onclick="stepAnnoEdit(-5)" style="padding:6px 10px;border-radius:20px;background:rgba(200,16,46,.1);border:1px solid rgba(200,16,46,.3);color:var(--red);font-size:12px;cursor:pointer;appearance:none;-webkit-appearance:none">−5</button>
+                  <button onclick="stepAnnoEdit(-1)" style="width:42px;height:42px;border-radius:50%;background:rgba(200,16,46,.15);border:2px solid rgba(200,16,46,.4);color:var(--red);font-size:22px;cursor:pointer;appearance:none;-webkit-appearance:none">−</button>
+                  <div style="text-align:center;min-width:54px"><div style="font-size:44px;font-weight:900;line-height:1" id="popup-anno-n">0</div><div style="font-size:10px;color:var(--txt2)">giorni</div></div>
+                  <button onclick="stepAnnoEdit(+1)" style="width:42px;height:42px;border-radius:50%;background:rgba(0,200,83,.15);border:2px solid rgba(0,200,83,.4);color:var(--green);font-size:22px;cursor:pointer;appearance:none;-webkit-appearance:none">+</button>
+                  <button onclick="stepAnnoEdit(+5)" style="padding:6px 10px;border-radius:20px;background:rgba(0,200,83,.1);border:1px solid rgba(0,200,83,.3);color:var(--green);font-size:12px;cursor:pointer;appearance:none;-webkit-appearance:none">+5</button>
+                </div>
+                <div style="display:flex;gap:8px;margin-top:10px">
+                  <button onclick="salvaAnnoEdit()" style="flex:1;padding:11px;border-radius:10px;background:var(--blue);color:#fff;border:none;font-size:13px;font-weight:700;cursor:pointer;appearance:none;-webkit-appearance:none">💾 Salva</button>
+                  <button onclick="chiudiPopupAnno()" style="flex:1;padding:11px;border-radius:10px;background:var(--bg);color:var(--txt2);border:1px solid var(--border);font-size:13px;cursor:pointer;appearance:none;-webkit-appearance:none">Annulla</button>
+                </div>
+              </div>
+              <div style="margin-bottom:12px">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+                  <div style="font-size:11px;font-weight:700;color:var(--txt2);text-transform:uppercase;letter-spacing:.5px">🏅 Recuperi festivi</div>
+                  <div style="font-size:20px;font-weight:900;color:var(--gold)" id="rec-extra-n">0</div>
+                </div>
+                <div id="rec-list" style="max-height:200px;overflow-y:auto"></div>
+                <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">
+                  <button class="btn btn-sm" style="width:auto;font-size:11px" onclick="aggRecuperoManuale()">+ Aggiungi manuale</button>
+                  <button class="btn btn-sm" style="width:auto;font-size:11px" onclick="delRecuperi()">🗑 Elimina smarcati</button>
+                </div>
+              </div>
+              <div style="margin-bottom:12px">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+                  <div style="font-size:11px;font-weight:700;color:var(--txt2);text-transform:uppercase;letter-spacing:.5px">🎉 Festivit&agrave; Soppresse</div>
+                  <div style="font-size:20px;font-weight:900;color:var(--teal)" id="fest-sopp-n">0</div>
+                </div>
+                <div style="font-size:11px;color:var(--txt2);margin-bottom:8px;line-height:1.5">4 giorni l'anno da recuperare (art. 18 CCNL).</div>
+                <div id="fest-sopp-list"></div>
+                <button class="btn btn-sm" onclick="aggFestSopp()" style="width:auto;font-size:11px;margin-top:6px">+ Aggiungi fruizione</button>
+              </div>
+              <div id="ferie-ok" class="smsg">✓ Saldo salvato!</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
     </main>
   </div>
 </div><!-- /pg-app -->
@@ -2603,7 +2603,7 @@ Seleziona i fogli Excel che vuoi importare. I fogli non selezionati verranno ign
   <div class="mbox wn-box">
     <div class="mhan"></div>
     <div class="wn-head">
-      <div class="wn-ver-pill" id="wn-ver">v5.13.0</div>
+      <div class="wn-ver-pill" id="wn-ver">v5.13.1</div>
       <div class="wn-title" id="wn-title">Novità in C-Turni</div>
       <div class="wn-date" id="wn-date">Novembre 2026</div>
     </div>
@@ -2832,8 +2832,8 @@ function chiudiSheetGiorno() {
 <script src="db.js?v=1.0.0"></script>
 <script src="state.js?v=1.0.0"></script>
 <script src="Game/carabiniere-runner.js?v=2.0.0"></script>
-<script src="app.js?v=5.13.0"></script>
-<script type="module" src="firebase-manager.js?v=5.13.0"></script>
+<script src="app.js?v=5.13.1"></script>
+<script type="module" src="firebase-manager.js?v=5.13.1"></script>
 
 <!-- MODAL CONFIRM CUSTOM -->
 <div id="m-confirm" class="modal" style="z-index:99999">

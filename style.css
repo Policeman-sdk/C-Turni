@@ -10629,6 +10629,17 @@ html[data-motion="off"] #m-whats-new .wn-cta:active{ transform: none; }
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .imp-subpage-body{ padding-bottom: 8px; }
+/* §50 — le due schermate dedicate sono vere .pag figlie di .cont */
+#subpag-straord,
+#subpag-ferie{
+  background: var(--ios-grouped-bg);
+  min-height: 100%;
+}
+#subpag-straord .imp-subpage-bar,
+#subpag-ferie .imp-subpage-bar{
+  background: linear-gradient(to bottom, var(--ios-grouped-bg) 78%, transparent);
+}
+#subpag-straord .rep-straord-mese{ margin-top: 2px; }
 /* Con una sotto-pagina aperta si nasconde il resto delle Impostazioni */
 #pag-imp.sub-open > :not(.imp-subpage){ display: none !important; }
 #pag-imp.sub-open > .imp-subpage[style*="display: none"]{ display: none !important; }

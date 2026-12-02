@@ -2,18 +2,16 @@
 // §41 · VERSIONE APP + CHANGELOG — unico punto da aggiornare a ogni rilascio.
 // Deve restare allineato a: `?v=` in index.html e CACHE_NAME nel SW.
 // ══════════════════════════════════════════════════════════════════════
-var CT_APP_VERSION = '5.13.0';
+var CT_APP_VERSION = '5.13.1';
 var CT_CHANGELOG = {
   version: CT_APP_VERSION,
   date: 'Novembre 2026',
   title: 'Novità in C-Turni',
   items: [
-    { icon: '🏖️', badge: 'Fix', title: 'Conteggio ferie senza doppio scalo',
-      desc: 'Il saldo salvato è il valore di riferimento: si scalano solo i giorni successivi, con residui, programmati e liberi sempre corretti.' },
-    { icon: '⏱️', badge: 'Fix', title: 'Ore di straordinario ripristinate',
-      desc: 'Ore del giorno e del mese, barra, salvadanaio e storico tornano a essere conteggiati e visibili.' },
-    { icon: '📂', badge: 'Novità', title: 'Schermate dedicate in Impostazioni',
-      desc: 'Straordinari & Salvadanaio e Ferie/Licenze/150h ora hanno pagine proprie con il tasto ‹ Impostazioni.' }
+    { icon: '🩹', badge: 'Fix', title: 'Schermate Straordinari e Ferie/150h',
+      desc: 'Niente più pagina bianca: le due schermate dedicate ora mostrano subito i dati e hanno il tasto ‹ Impostazioni.' },
+    { icon: '🧹', badge: 'Fix', title: 'Vecchio menu duplicato rimosso',
+      desc: 'In Impostazioni resta solo la categoria Ore, Ferie & Licenze con le due voci pulite.' }
   ]
 };
 
@@ -11043,8 +11041,11 @@ function switchRepTab(tab) {
   tabs.forEach(function(t, i){ t.classList.toggle('active', (i===0&&tab==='turni')||(i===1&&tab==='straord')); });
   var turniEl  = document.getElementById('rep-tab-turni');
   var straordEl = document.getElementById('rep-tab-straord');
+  var _stInSub = !!(straordEl && straordEl.parentNode && straordEl.parentNode.id === 'subpag-straord-body');
   if (turniEl)  turniEl.style.display  = tab === 'turni'  ? '' : 'none';
-  if (straordEl) straordEl.style.display = tab === 'straord' ? '' : 'none';
+  /* §50 — il pannello straordinari vive nella schermata dedicata: qui non si
+     tocca il suo display, altrimenti torneremmo al "vuoto" */
+  if (straordEl && !_stInSub) straordEl.style.display = tab === 'straord' ? '' : 'none';
   /* §49 — il pannello straordinari vive nella sotto-pagina dedicata:
      nel Report mostriamo il collegamento, non un pannello vuoto. */
   var ph = document.getElementById('rep-straord-moved');
@@ -11455,75 +11456,51 @@ function eliminaPermessoOrario(id){
   });
 }
 
-/* ── §49 · Sotto-pagine dedicate (Straordinari / Ferie) ──────────────────
-   Il contenuto reale viene SPOSTATO nel contenitore della sotto-pagina: gli
-   ID restano identici, quindi tutti i render (`renderStraord`,
-   `renderSalvadanaio`, `renderFeriePool`, `renderPermessiStudio`) continuano
-   a funzionare senza duplicare markup né toccare i dati. */
-function _subpagSposta(name){
-  if(name === 'straord'){
-    var src = document.getElementById('rep-tab-straord');
-    var dst = document.getElementById('subpag-straord-body');
-    if(src && dst && src.parentNode !== dst){ dst.appendChild(src); }
-    if(src) src.style.display = 'block';
-    var ph = document.getElementById('rep-straord-moved');
-    if(ph) ph.style.display = 'block';
-  } else if(name === 'ferie'){
-    var srcF = document.getElementById('sec-ferie');
-    var dstF = document.getElementById('subpag-ferie-body');
-    if(srcF && dstF && srcF.parentNode !== dstF){ dstF.appendChild(srcF); }
-    if(srcF) srcF.style.display = 'block';
-  }
+/* ── §50 · Router delle schermate dedicate (figlie di `.cont`) ───────────
+   Le due schermate sono vere `.pag`: si mostrano come le altre tab, con la
+   Bottom Bar che resta su Impostazioni. Nessuno spostamento di DOM a runtime:
+   il contenuto reale (`#rep-tab-straord`, `#sec-ferie`) è già dentro di loro. */
+function _subpagMostra(id){
+  document.querySelectorAll('.pag').forEach(function(p){ p.classList.remove('on'); });
+  var t = document.getElementById(id);
+  if(t) t.classList.add('on');
+  document.querySelectorAll('.bn-item').forEach(function(b){ b.classList.remove('on'); });
+  var bn = document.getElementById('bn-imp');
+  if(bn) bn.classList.add('on');
+  var cont = document.querySelector('.cont');
+  if(cont) cont.scrollTop = 0;
+  window._subpagAttiva = id;
 }
 
-function apriSubpag(name){
-  try {
-    name = (name === 'ferie') ? 'ferie' : 'straord';
-    _subpagSposta(name);
-    ['straord','ferie'].forEach(function(k){
-      var p = document.getElementById('subpag-' + k);
-      if(p) p.style.display = (k === name) ? '' : 'none';
-    });
-    var imp = document.getElementById('pag-imp');
-    if(imp) imp.classList.add('sub-open');
-    if(typeof vaiBN === 'function') vaiBN('imp', 99);
-    if(name === 'straord'){
-      try { renderStraord(); } catch(e){}
-      try { renderSalvadanaio(); } catch(e){}
-    } else {
-      try { renderFeriePool(); } catch(e){}
-      try { renderPermessiStudio(); } catch(e){}
-    }
-    var cont = document.querySelector('.cont');
-    if(cont) cont.scrollTop = 0;
-    if(navigator.vibrate) navigator.vibrate(6);
-  } catch(e){ console.warn('apriSubpag:', e && e.message); }
+function apriSubpagStraord(){
+  _subpagMostra('subpag-straord');
+  try { renderStraord(); } catch(e){ console.warn('subpag straord:', e && e.message); }
+  try { renderSalvadanaio(); } catch(e){ console.warn('subpag salvadanaio:', e && e.message); }
+  try { if(typeof _nfRenderOreUI === 'function') _nfRenderOreUI(); } catch(e){}
+  try { if(navigator.vibrate) navigator.vibrate(6); } catch(e){}
 }
 
-function chiudiSubpag(){
-  try {
-    var imp = document.getElementById('pag-imp');
-    if(imp) imp.classList.remove('sub-open');
-    ['straord','ferie'].forEach(function(k){
-      var p = document.getElementById('subpag-' + k);
-      if(p) p.style.display = 'none';
-    });
-    /* riporta il pannello nella sua sede originale (pagina Report) */
-    var ph = document.getElementById('rep-straord-moved');
-    var st = document.getElementById('rep-tab-straord');
-    if(ph && ph.parentNode && st && st.parentNode !== ph.parentNode){
-      ph.parentNode.insertBefore(st, ph.nextSibling);
-      st.style.display = 'none';
-    }
-    if(ph) ph.style.display = 'none';
-    var cont = document.querySelector('.cont');
-    if(cont) cont.scrollTop = 0;
-  } catch(e){}
+function apriSubpagFerie(){
+  _subpagMostra('subpag-ferie');
+  try { renderFeriePool(); } catch(e){ console.warn('subpag ferie:', e && e.message); }
+  try { renderPermessiStudio(); } catch(e){ console.warn('subpag studio:', e && e.message); }
+  try { if(navigator.vibrate) navigator.vibrate(6); } catch(e){}
 }
 
-/* ── §47 · Collegamenti rapidi delle nuove voci in Impostazioni ── */
-function apriStraordinariCompleto(){ apriSubpag('straord'); }
-function apriFerieLicenze(){ apriSubpag('ferie'); }
+function chiudiSubpagImp(){
+  window._subpagAttiva = null;
+  if(typeof vaiBN === 'function') vaiBN('imp', 99);
+}
+
+/* Compatibilità con le chiamate esistenti (`apriSubpag('straord'|'ferie')`) */
+function apriSubpag(name){ return (name === 'ferie') ? apriSubpagFerie() : apriSubpagStraord(); }
+function chiudiSubpag(){ if(window._subpagAttiva) chiudiSubpagImp(); }
+/* Il vecchio spostamento dinamico non serve più (contenuto statico) */
+function _subpagSposta(){}
+
+/* ── §47 · Collegamenti rapidi delle voci in Impostazioni ── */
+function apriStraordinariCompleto(){ apriSubpagStraord(); }
+function apriFerieLicenze(){ apriSubpagFerie(); }
 
 /* ── §47 · Changelog in Impostazioni: SOLO l'ultima release ── */
 function renderChangelogImp(){
