@@ -2,14 +2,14 @@
 // §41 · VERSIONE APP + CHANGELOG — unico punto da aggiornare a ogni rilascio.
 // Deve restare allineato a: `?v=` in index.html e CACHE_NAME nel SW.
 // ══════════════════════════════════════════════════════════════════════
-var CT_APP_VERSION = '5.13.2';
+var CT_APP_VERSION = '5.13.3';
 var CT_CHANGELOG = {
   version: CT_APP_VERSION,
   date: 'Novembre 2026',
   title: 'Novità in C-Turni',
   items: [
-    { icon: '🩹', badge: 'Fix', title: 'Schermate Straordinari e Ferie/150h',
-      desc: 'Risolto definitivamente il caricamento delle schermate dedicate: ora si aprono sempre, con contenuti e tasto ‹ Impostazioni.' }
+    { icon: '🧹', badge: 'Fix', title: 'Report & Statistiche ripulito',
+      desc: 'Rimosso il vecchio tab vuoto *Straordinari*: ora si apre dalla sua schermata dedicata in Impostazioni ▸ Ore, Ferie & Licenze.' }
   ]
 };
 
@@ -11033,36 +11033,24 @@ function straordCambiaMese(delta) {
   renderStraord();
 }
 
-// ── Tab switch Report ──────────────────────────────────────
+// ── Tab switch Report (§52: il tab "Straordinari" è stato rimosso) ─────────
 function switchRepTab(tab) {
-  var tabs = document.querySelectorAll('.rep-tab');
-  tabs.forEach(function(t, i){ t.classList.toggle('active', (i===0&&tab==='turni')||(i===1&&tab==='straord')); });
-  var turniEl  = document.getElementById('rep-tab-turni');
-  var straordEl = document.getElementById('rep-tab-straord');
-  var _stInSub = !!(straordEl && straordEl.parentNode && straordEl.parentNode.id === 'subpag-straord-body');
-  if (turniEl)  turniEl.style.display  = tab === 'turni'  ? '' : 'none';
-  /* §50 — il pannello straordinari vive nella schermata dedicata: qui non si
-     tocca il suo display, altrimenti torneremmo al "vuoto" */
-  if (straordEl && !_stInSub) straordEl.style.display = tab === 'straord' ? '' : 'none';
-  /* §49 — il pannello straordinari vive nella sotto-pagina dedicata:
-     nel Report mostriamo il collegamento, non un pannello vuoto. */
-  var ph = document.getElementById('rep-straord-moved');
-  if (ph) ph.style.display = (tab === 'straord' && !(straordEl && straordEl.parentNode && straordEl.parentNode.id === 'subpag-straord-body')) ? 'block' : 'none';
+  /* Vecchi collegamenti al tab Straordinari: si va alla schermata dedicata */
   if (tab === 'straord') {
-    if (straordEl && straordEl.parentNode && straordEl.parentNode.id === 'subpag-straord-body') {
-      renderStraord(); renderSalvadanaio();
-    } else {
-      try { renderStraord(); } catch(e){}
-    }
+    if (typeof apriSubpagStraord === 'function') { apriSubpagStraord(); return; }
+    tab = 'turni';
   }
-  if (tab === 'turni')   renderRep();
+  var tabs = document.querySelectorAll('.rep-tab');
+  tabs.forEach(function(t){ t.classList.toggle('active', true); });
+  var turniEl = document.getElementById('rep-tab-turni');
+  if (turniEl) turniEl.style.display = '';
+  renderRep();
   // Micro-transizione GPU (solo transform/opacity) sul pannello attivo
-  var _active = (tab === 'turni') ? turniEl : straordEl;
-  if (_active) {
-    _active.classList.remove('rep-panel-in');
-    void _active.offsetWidth; // reflow per riavviare l'animazione
-    _active.classList.add('rep-panel-in');
-    setTimeout(function(){ _active.classList.remove('rep-panel-in'); }, 340);
+  if (turniEl) {
+    turniEl.classList.remove('rep-panel-in');
+    void turniEl.offsetWidth; // reflow per riavviare l'animazione
+    turniEl.classList.add('rep-panel-in');
+    setTimeout(function(){ turniEl.classList.remove('rep-panel-in'); }, 340);
   }
 }
 
@@ -15528,9 +15516,9 @@ var _GUIDE = {
   },
   saldi: {
     titolo: "💰 Saldi e Salvadanaio ore",
-    azione: {label:"📊 Apri Report", fn:"vaiBN('rep',99);switchRepTab('straord')"},
+    azione: {label:"⏱️ Apri Straordinari", fn:"apriSubpagStraord()"},
     passi: [
-      {ico:"①", tit:"Dove si trova", txt:"Vai in <strong>Report</strong> (menu laterale, Impostazioni o widget salvadanaio della Dashboard) e apri la scheda <strong>⏱ Straordinari</strong>."},
+      {ico:"①", tit:"Dove si trova", txt:"Apri <strong>Impostazioni ▸ Ore, Ferie &amp; Licenze ▸ Straordinari &amp; Salvadanaio</strong>: qui trovi ore, salvadanaio, giorni <em>Recupero ore</em> e permessi orari."},
       {ico:"②", tit:"Seleziona il mese", txt:"Usa le frecce <strong>‹ / ›</strong> accanto al nome del mese per consultare un periodo precedente o successivo."},
       {ico:"③", tit:"Totale e dettaglio", txt:"In alto leggi il <strong>Totale ore straordinario</strong> del mese, suddiviso per tipo: Ordinario, Festivo, Notturno, Reperibilità."},
       {ico:"④", tit:"Salvadanaio", txt:"Il blocco <strong>🐖 Salvadanaio ore</strong> mostra ore disponibili, ore del mese corrente, saldi dei mesi precedenti e ore già pagate o recuperate."},

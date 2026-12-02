@@ -1430,3 +1430,17 @@ Cache: `style.css?v=5.13.1`, `app.js?v=5.13.1`, `firebase-manager.js?v=5.13.1`, 
 **Verifiche** — test `scripts/test-subpag-dom.mjs` esteso (§50/§51) e verde: ID univoci (15), catene `main.cont` per `#pag-dash`, `#pag-imp`, `#subpag-straord`, `#subpag-ferie`, `.pag` + posizione prima di `</main>`, pannello `display:block`, `#sec-ferie.open`, contenuti dentro i rispettivi body, assenza del vecchio menu, **regola CSS di visibilità forzata**, **export su `window`**, presenza di `_subpagFallback`, uso della classe `.on`.
 `npm test` **verde (6 suite)** · `node --check` OK su `app.js`, `firebase-messaging-sw.js`, `firebase-manager.js` · graffe CSS **2295/2295** · UTF-8 pulito · 0 file temporanei.
 Cache: `style.css?v=5.13.2`, `app.js?v=5.13.2`, `firebase-manager.js?v=5.13.2`, `CACHE_NAME='c-turni-v5.13.2'`.
+
+## §52 — Pulizia Report & Statistiche: rimosso il tab "Straordinari" (v5.13.3)
+
+Ora che Straordinari ha la schermata dedicata (`#subpag-straord`), in **Report & Statistiche** restava un residuo: il tab **⏱️ Straordinari** (con contenitore vuoto e un placeholder che rimandava alla sotto-pagina).
+
+**Modifiche.**
+- `index.html`: rimossi il pulsante `⏱️ Straordinari` dalla tab bar del Report, il contenitore/placeholder `#rep-straord-moved` e il commento residuo; la tab bar ora ha il solo `📊 Turni` (già `active`). Sottotitolo aggiornato a «Statistiche dei turni».
+- `app.js` · `switchRepTab()`: eliminati i rami che gestivano il vecchio tab e il placeholder; **se qualcuno chiama ancora `switchRepTab('straord')` viene reindirizzato a `apriSubpagStraord()`** (con fallback a `'turni'` se la funzione non è disponibile). Il resto della funzione mostra sempre `#rep-tab-turni` e richiama `renderRep()`.
+- Link esterno nella **Guida** (voce *Saldi e Salvadanaio*): l'azione non punta più a `vaiBN('rep',99);switchRepTab('straord')` ma a **`apriSubpagStraord()`**, e il primo passo della guida spiega il percorso in Impostazioni.
+- Nessuna modifica dentro `#subpag-straord` / `#subpag-ferie` (verificato: catene `body > #pg-app.pg > .body > main.cont` intatte, ID invariati).
+
+**Verifiche** — test `scripts/test-subpag-dom.mjs` esteso con il blocco §52: nessun `.rep-tab` con etichetta *Straordinari*, `#rep-straord-moved` assente dal DOM, la tab bar del Report non cita "straord", `switchRepTab` reindirizza a `apriSubpagStraord`, `app.js` non cita più il placeholder.
+`npm test` **verde (6 suite)** · `node --check` OK su `app.js` e `firebase-messaging-sw.js` · graffe CSS **2295/2295** · UTF-8 pulito · struttura DOM riverificata (nessuna regressione su `#pag-imp`/subpag).
+**Patch release:** `CT_APP_VERSION` 5.13.2 → **5.13.3** = `?v=5.13.3` (css/app/firebase-manager) = `CACHE_NAME='c-turni-v5.13.3'`.
