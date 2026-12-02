@@ -1370,3 +1370,25 @@ Esposti da **`getFerieSummary(pid)`** (`monteTotale, godute, programmate, residu
 `npm test` verde (smoke + Excel + anticipo + ferie) · `node --check` OK su `app.js` e `firebase-messaging-sw.js` · graffe CSS **2282/2282**.
 Cache: `style.css?v=5.12.0`, `app.js?v=5.12.0`, `firebase-manager.js?v=5.12.0`, `CACHE_NAME='c-turni-v5.12.0'`.
 ⚠️ *Ambiente*: il Chrome headless di questa sessione non produce più dump DOM (fallisce anche su `data:` URI), quindi la verifica è affidata ai test Node + controlli statici; le sonde `fix39`–`fix47` erano verdi alla tornata precedente e le modifiche §48 non toccano calendario/modali/notifiche.
+
+## §49 — Fix ferie (doppio scalo), straordinari ripristinati, schermate dedicate (v5.13.0)
+
+**1 · Ferie/Licenze: fine del doppio scalo, con `refDate`.**
+Il pool (`getFeriePool`) è ora **il monte base di riferimento**, e ogni voce porta la sua **`refDate`** (data in cui l'utente ha impostato quel saldo). `saveFeriePool(pid, pool, touchRef)`:
+- con `touchRef` (salvataggio/modifica/eliminazione anno, scala manuale) → `refDate = _oggi()`: il numero digitato diventa la base *da oggi*;
+- senza (es. migrazione) → conserva la `refDate` esistente e la completa con `_oggi()` se manca.
+`getFerieSummary(pid)` calcola:
+`goduteDopoRef` = F/L con `refDate < dataISO ≤ oggi` · `programmate` = F/L con `dataISO > oggi` · `residueAttuali = max(0, monteBase − goduteDopoRef)` · `libereReali = max(0, residueAttuali − programmate)`.
+Quindi lo **storico precedente al salvataggio non azzera più** il saldo (era il bug «ferie a 0»), e i giorni futuri scalano da soli man mano che passano. Verificato con l'esempio della specifica: base **22** + **9** giorni futuri → **22 residui / 9 programmati / 13 liberi**; dopo un giorno → **21 / 8 / 13**.
+`_consumaLicenzaTurno()` resta **non distruttiva** (solo verifica), `_restituisciLicenzaTurno()` è un no-op e `_ferieRebaseV1()` (una-tantum) riporta il pool al monte base **aggiungendo anche `refDate`**.
+
+**2 · Straordinari: conteggio ripristinato.**
+Audit di `ct_straord` → `_salvCalcola` → widget: gli ID (`#wstr-ore-oggi`, `#wstr-mese-val`, `#wstr-bar-fill`, `#wstr-bar-lbl`, `#wstr-salv-val`, `#salv-*`) esistono tutti; i due punti fragili erano (a) `renderWidgetProssimo()` che **usciva subito** se il wrapper `#widget-prossimo` non c'era, e (b) il confronto date con `startsWith('YYYY-MM')`/uguaglianza secca, che **scartava le voci legacy `DD/MM/YYYY`**. Ora: nessun early-return (aggiorna gli elementi presenti), date **sempre normalizzate** con `_nfNormDataISO` e filtrate come ISO. Test dedicato: 1h30 + 0h45 + 0h30 (legacy) = **2h 45m**, salvadanaio **120 − 60 = 60 min**, permessi orari esclusi dalle ore lavorate.
+
+**3 · Schermate dedicate in Impostazioni.**
+Due sotto-pagine iOS 27 dentro `#pag-imp`: **`#subpag-straord`** e **`#subpag-ferie`**, ognuna con barra sticky e tasto **`‹ Impostazioni`** (`chiudiSubpag`). All'apertura il contenuto **reale** viene spostato nel corpo della sotto-pagina (`#rep-tab-straord` → cruscotto mese, + aggiungi, salvadanaio, giorni Recupero, permessi orari, mesi passati/chiusure; `#sec-ferie` → riepilogo ferie + pool + 150h studio): **stessi ID**, quindi tutti i render continuano a funzionare senza duplicazioni né rischio dati. `#pag-imp.sub-open` nasconde il resto delle Impostazioni; cambiando pagina (`vaiBN` ≠ imp) la sotto-pagina si chiude e il pannello straordinari **torna al suo posto nel Report**, dove compare il collegamento `#rep-straord-moved` («Apri Straordinari & Salvadanaio»). Aggiornati i collegamenti rapidi: voci in *Ore, Ferie & Licenze*, widget **Saldi**, riga **Salvadanaio** della Dashboard e tab Straordinari del Report.
+
+**Verifiche** — `npm test` **verde** con 5 suite: smoke · Excel · anticipo notifiche · **ferie (§48/§49, 7 gruppi: riconoscimento, 22/9/13 → 21/8/13, storico ignorato, refDate default, nessuno scalo distruttivo, blocco a 0, ri-base idempotente con refDate)** · **straordinari (§49: 165 min mese, 2h 45m, saldo 60, legacy normalizzata, permesso orario escluso)**.
+`node --check` OK su `app.js` e `firebase-messaging-sw.js` · graffe CSS **2290/2290** · UTF-8 pulito · 0 file temporanei.
+Cache: `style.css?v=5.13.0`, `app.js?v=5.13.0`, `firebase-manager.js?v=5.13.0`, `CACHE_NAME='c-turni-v5.13.0'`.
+⚠️ *Ambiente*: il Chrome headless della sessione non produce dump DOM, quindi la verifica di sotto-pagine e widget è **statica** (presenza di ID/handler) + test Node sulle funzioni pure; le suite browser `fix39`–`fix47` erano verdi nella tornata precedente.

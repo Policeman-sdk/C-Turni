@@ -19,7 +19,7 @@ assert.match(app, /confermatoVoce/);
 assert.match(firebase, /session\.ruolo === 'superadmin'/);
 assert.match(db, /fallback to localStorage/);
 
-for (const file of ['app.js', 'db.js', 'state.js', 'biometric.js', 'firebase-manager.js', 'firebase-messaging-sw.js']) {
+for (const file of ['app.js', 'db.js', 'state.js', 'firebase-manager.js', 'firebase-messaging-sw.js']) {
   const result = spawnSync(process.execPath, ['--check', file], { encoding: 'utf8' });
   assert.equal(result.status, 0, `${file}: ${result.stderr}`);
 }

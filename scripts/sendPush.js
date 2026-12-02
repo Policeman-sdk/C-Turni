@@ -26,7 +26,14 @@ function getTipoNotifica(title) {
 // ==========================================
 // FUNZIONE DI INVIO (FIXATA PER ANDROID E DOPPIONI)
 // ==========================================
-async function sendToTokens(tokens, title, body) {
+async function sendToTokens(tokens, title, body, notifTag, targetUrl) {
+  // §46 — tag deterministico per evento (deduplica locale/push) e destinazione
+  let tag = notifTag || '';
+  if (!tag) {
+    const slug = String(title || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24);
+    tag = 'ct-push-' + (slug || 'alert') + '-' + new Date().toISOString().slice(0, 10);
+  }
+  const url = targetUrl || "https://policeman-sdk.github.io/C-Turni/";
   let ok = 0;
   for (const token of tokens) {
     try {
@@ -37,13 +44,14 @@ async function sendToTokens(tokens, title, body) {
           body: body 
         },
         data: { 
-          url: "https://policeman-sdk.github.io/C-Turni/" 
+          url: url,
+          tag: tag
         },
         // CONFIGURAZIONE ANDROID: Priorità massima e Tag anti-doppione
         android: {
           priority: "high",
           notification: {
-            tag: "c-turni-alert",
+            tag: tag,
             sound: "default"
           }
         },
@@ -52,8 +60,10 @@ async function sendToTokens(tokens, title, body) {
           headers: { Urgency: "high" },
           notification: {
             icon: "/C-Turni/icon-192.png",
-            tag: "c-turni-alert",
-            vibrate: [200, 100, 200]
+            tag: tag,
+            renotify: false,
+            vibrate: [200, 100, 200],
+            data: { url: url, tag: tag }
           }
         }
       });
@@ -122,8 +132,10 @@ async function processPushNotifications() {
       continue;
     }
 
-    // Invia fisicamente la push
-    const sent = await sendToTokens(tokens, title, body);
+    // Invia fisicamente la push (§46 — tag deterministico e URL di destinazione)
+    const notifTag = data.tag || null;
+    const targetUrl = (data.data && data.data.url) || data.url || null;
+    const sent = await sendToTokens(tokens, title, body, notifTag, targetUrl);
     console.log(`Push inviata a: ${uid} | ${sent} token raggiunti con successo`);
 
     // Una volta inviata (o se i token erano tutti falliti), cancella il documento

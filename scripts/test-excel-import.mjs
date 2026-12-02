@@ -31,7 +31,7 @@ function extractVar(name) {
 }
 
 let prelude = 'var _xlsNuovePersone=0;\n';
-for (const f of ['_xlsDayFromCell', '_xlsRilevaMeseAnno', '_xlsMatchPersona', '_tcFindByCodice', 'normG', 'parseGradoNome', 'pad']) prelude += extractFn(f) + '\n';
+for (const f of ['_nfCodPulito', '_xlsDayFromCell', '_xlsRilevaMeseAnno', '_xlsMatchPersona', '_tcFindByCodice', 'normG', 'parseGradoNome', 'pad']) prelude += extractFn(f) + '\n';
 for (const v of ['_TIPI_PERSONALE', '_CODICE_TO_TIPO']) prelude += extractVar(v) + '\n';
 prelude += `
 var _STORE = {};
@@ -72,12 +72,12 @@ function serial(y, m, d) { return Math.round((Date.UTC(y, m - 1, d) - XL_EPOCH) 
   rows[10] = []; rows[10][1] = 'Car. Sc.'; rows[10][2] = 'Di Leo Emanuele';
   rows[10][3] = 'M'; rows[10][4] = 'P'; rows[10][5] = 'N'; rows[10][6] = 'R'; rows[10][7] = 'X1'; rows[10][8] = 'ZZZ';
   rows[11] = []; rows[11][1] = 'Car.'; rows[11][2] = 'Bellizzi Alessandro';
-  rows[11][3] = 'ML'; rows[11][4] = 'L';
+  rows[11][3] = 'ML'; rows[11][4] = 'L'; rows[11][5] = 'CM';
   const tot = parseSheet(mkSheet(rows), '01-Gennaio');
   const T = ctx._STORE.ct_t, P = ctx._STORE.ct_p;
   assert.equal(P.length, 2, 'persone rilevate');
-  assert.equal(T.length, 7, 'turni importati (sigla sconosciuta ZZZ scartata)');
-  assert.equal(tot, 7);
+  assert.equal(T.length, 8, 'turni importati (sigla sconosciuta ZZZ scartata)');
+  assert.equal(tot, 8);
   assert.equal(P.map(p => p.nome).join('|'), 'Di Leo Emanuele|Bellizzi Alessandro');
   assert.equal(P[0].grado, 'Car.Sc.', 'grado normalizzato');
   const g = (n, c) => T.find(t => t.pnome === n && t.codice === c);
@@ -95,6 +95,7 @@ function serial(y, m, d) { return Math.round((Date.UTC(y, m - 1, d) - XL_EPOCH) 
   assert.equal(x1.tipo, 'custom', 'sigla custom risolta da ct_turni_custom');
   assert.equal(x1.orario, '18:00-06:00');
   assert.equal(g('Bellizzi Alessandro', 'ML').tipo, 'ml');
+  assert.equal(g('Bellizzi Alessandro', 'CM').tipo, 'cm', '§42 consorziata riconosciuta da Excel');
   assert.equal(g('Bellizzi Alessandro', 'L').orario, 'Ferie');
   assert.equal(T.find(t => t.codice === 'ZZZ'), undefined, 'sigla sconosciuta ignorata');
 }

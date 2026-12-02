@@ -2,16 +2,18 @@
 // §41 · VERSIONE APP + CHANGELOG — unico punto da aggiornare a ogni rilascio.
 // Deve restare allineato a: `?v=` in index.html e CACHE_NAME nel SW.
 // ══════════════════════════════════════════════════════════════════════
-var CT_APP_VERSION = '5.12.0';
+var CT_APP_VERSION = '5.13.0';
 var CT_CHANGELOG = {
   version: CT_APP_VERSION,
   date: 'Novembre 2026',
   title: 'Novità in C-Turni',
   items: [
-    { icon: '🏖️', badge: 'Fix', title: 'Ferie e licenze automatiche',
-      desc: 'Contano anche i turni con sigla F: il saldo scala da solo giorno dopo giorno, senza più scali doppi.' },
-    { icon: '📅', badge: 'Novità', title: 'Promemoria giorni programmati',
-      desc: 'Nei Saldi (Dashboard e Impostazioni) vedi quanti giorni sono già in calendario e quanti restano liberi.' }
+    { icon: '🏖️', badge: 'Fix', title: 'Conteggio ferie senza doppio scalo',
+      desc: 'Il saldo salvato è il valore di riferimento: si scalano solo i giorni successivi, con residui, programmati e liberi sempre corretti.' },
+    { icon: '⏱️', badge: 'Fix', title: 'Ore di straordinario ripristinate',
+      desc: 'Ore del giorno e del mese, barra, salvadanaio e storico tornano a essere conteggiati e visibili.' },
+    { icon: '📂', badge: 'Novità', title: 'Schermate dedicate in Impostazioni',
+      desc: 'Straordinari & Salvadanaio e Ferie/Licenze/150h ora hanno pagine proprie con il tasto ‹ Impostazioni.' }
   ]
 };
 
@@ -516,11 +518,13 @@ function _isFerieLicenzaTurno(t){
   return cod === 'F' || cod === 'L';
 }
 
-/* Conteggio giorni F/L dell'utente (o del pid indicato) rispetto a oggi. */
-function _ferieTurniInfo(pid, me){
+/* Conteggio giorni F/L dell'utente (o del pid indicato) rispetto a oggi e
+   alla data di riferimento del pool (`refDate`). */
+function _ferieTurniInfo(pid, me, refDate){
   me = me || lsG('ct_me', null);
   var oggi = _oggi();
-  var info = { godute: 0, programmate: 0, prossima: '', date: [] };
+  var ref  = refDate || oggi;
+  var info = { goduteDopoRef: 0, programmate: 0, prossima: '', refDate: ref };
   var wantPid = (pid === undefined || pid === null || pid === '')
     ? null : String(pid);
   (lsG('ct_t', []) || []).forEach(function(t){
@@ -531,15 +535,27 @@ function _ferieTurniInfo(pid, me){
     if(!isMine && !samePid) return;
     var iso = (_nfNormDataISO(t.data) || '').slice(0, 10);
     if(!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return;
-    info.date.push(iso);
-    if(iso <= oggi) info.godute++;
-    else {
+    if(iso > oggi){
       info.programmate++;
       if(!info.prossima || iso < info.prossima) info.prossima = iso;
+    } else if(iso > ref){
+      /* giorni trascorsi DOPO la data di riferimento del pool:
+         scalano automaticamente man mano che il calendario avanza */
+      info.goduteDopoRef++;
     }
   });
-  info.date.sort();
   return info;
+}
+
+/* Data di riferimento del pool: la più vecchia tra le voci che la hanno.
+   Default `_oggi()` → i turni passati PRIMA del salvataggio non azzerano mai
+   il monte inserito dall'utente. */
+function _ferieRefDate(pool){
+  var refs = (pool || []).map(function(x){ return x && x.refDate ? String(x.refDate).slice(0,10) : ''; })
+    .filter(function(x){ return /^\d{4}-\d{2}-\d{2}$/.test(x); });
+  if(!refs.length) return _oggi();
+  refs.sort();
+  return refs[0];
 }
 
 /* Riepilogo unico usato da widget Saldi, Impostazioni e validazioni. */
@@ -549,16 +565,22 @@ function getFerieSummary(pid){
   var pool = [];
   try { pool = (typeof getFeriePool === 'function') ? (getFeriePool(poolPid) || []) : []; } catch(e){ pool = []; }
   var monteTotale = pool.reduce(function(a, x){ return a + (Number(x.giorni) || 0); }, 0);
-  var info = _ferieTurniInfo(poolPid, me);
-  var residueAttuali = Math.max(0, monteTotale - info.godute);
+  var refDate = _ferieRefDate(pool);
+  var info = _ferieTurniInfo(poolPid, me, refDate);
+  /* §49 — il monte è il valore base salvato dall'utente: si scalano SOLO i
+     giorni trascorsi dopo `refDate` (niente doppio scalo dello storico). */
+  var residueAttuali = Math.max(0, monteTotale - info.goduteDopoRef);
   var libereReali = Math.max(0, residueAttuali - info.programmate);
   return {
     monteTotale: monteTotale,
-    godute: info.godute,
+    monteBase: monteTotale,
+    godute: info.goduteDopoRef,
+    goduteDopoRef: info.goduteDopoRef,
     programmate: info.programmate,
     residueAttuali: residueAttuali,
     libereReali: libereReali,
     prossimaProgrammata: info.prossima || '',
+    refDate: refDate,
     anni: pool
   };
 }
@@ -3450,8 +3472,18 @@ function getFeriePool(pid){
   return [];
 }
 
-function saveFeriePool(pid,pool){
+function saveFeriePool(pid,pool,touchRef){
   pool.sort(function(a,b){return a.anno-b.anno;});
+  /* §49 — ogni voce porta la sua `refDate` (data di riferimento del monte).
+     Con `touchRef` (salvataggio/modifica dell'utente) la base si riallinea a
+     oggi; altrimenti si conserva quella esistente e si completa solo se manca. */
+  var _today = (typeof _oggi === 'function') ? _oggi() : new Date().toISOString().slice(0,10);
+  pool = pool.map(function(x){
+    var c = { anno: x.anno, giorni: x.giorni };
+    var rd = (!touchRef && x.refDate) ? String(x.refDate).slice(0,10) : _today;
+    c.refDate = /^\d{4}-\d{2}-\d{2}$/.test(rd) ? rd : _today;
+    return c;
+  });
   var tot=pool.reduce(function(s,x){return s+x.giorni;},0);
   // Salva in ct_u
   var U=lsG("ct_u",[]);
@@ -3588,7 +3620,7 @@ function _confermaAggiungiAnno(){
     pool.push({anno:anno,giorni:giorni});
     toast("\u2714 Anno "+anno+": "+giorni+" gg aggiunti","ok");
   }
-  saveFeriePool(me.id,pool);
+  saveFeriePool(me.id,pool,true);
   renderFeriePool();
   var bs=document.getElementById('m-aggiungi-anno-bs');
   if(bs)bs.remove();
@@ -3633,7 +3665,7 @@ function salvaAnnoEdit(){
   var pool=getFeriePool(me.id);
   var entry=pool.find(function(x){return x.anno===_annoEditCorrente;});
   if(entry)entry.giorni=_giorniEditTemp;
-  saveFeriePool(me.id,pool);
+  saveFeriePool(me.id,pool,true);
   renderFeriePool();
   chiudiPopupAnno();
   toast("📅 Anno "+_annoEditCorrente+": "+_giorniEditTemp+" giorni salvati","ok");
@@ -3642,7 +3674,7 @@ function salvaAnnoEdit(){
 function eliminaAnnoPool(anno){
   var me=lsG("ct_me",null);if(!me)return;
   var pool=getFeriePool(me.id).filter(function(x){return x.anno!==anno;});
-  saveFeriePool(me.id,pool);
+  saveFeriePool(me.id,pool,true);
   renderFeriePool();
   toast("📅 Anno "+anno+" eliminato","ok");
 }
@@ -3689,7 +3721,7 @@ function _salvaScalaManuale(){
     ctConfirm('Stai scalando '+giorni+' giorni ma ne hai solo '+entry.giorni+' per il '+anno+'. Continui?', {title:'Conferma Scala', ico:'⚠️', ok:'Continua'}).then(function(ok){
       if(!ok) return;
       entry.giorni=Math.max(0,entry.giorni-giorni);
-      saveFeriePool(me.id,pool);
+      saveFeriePool(me.id,pool,true);
       renderFeriePool();
       _syncFerieFirebase();
       toast("Giorni scalati","ok");
@@ -3697,7 +3729,7 @@ function _salvaScalaManuale(){
     return;
   }
   entry.giorni=Math.max(0,entry.giorni-giorni);
-  saveFeriePool(me.id,pool);
+  saveFeriePool(me.id,pool,true);
   renderFeriePool();
   _syncFerieFirebase();
   document.getElementById('m-scala-manuale').remove();
@@ -11013,7 +11045,17 @@ function switchRepTab(tab) {
   var straordEl = document.getElementById('rep-tab-straord');
   if (turniEl)  turniEl.style.display  = tab === 'turni'  ? '' : 'none';
   if (straordEl) straordEl.style.display = tab === 'straord' ? '' : 'none';
-  if (tab === 'straord') renderStraord();
+  /* §49 — il pannello straordinari vive nella sotto-pagina dedicata:
+     nel Report mostriamo il collegamento, non un pannello vuoto. */
+  var ph = document.getElementById('rep-straord-moved');
+  if (ph) ph.style.display = (tab === 'straord' && !(straordEl && straordEl.parentNode && straordEl.parentNode.id === 'subpag-straord-body')) ? 'block' : 'none';
+  if (tab === 'straord') {
+    if (straordEl && straordEl.parentNode && straordEl.parentNode.id === 'subpag-straord-body') {
+      renderStraord(); renderSalvadanaio();
+    } else {
+      try { renderStraord(); } catch(e){}
+    }
+  }
   if (tab === 'turni')   renderRep();
   // Micro-transizione GPU (solo transform/opacity) sul pannello attivo
   var _active = (tab === 'turni') ? turniEl : straordEl;
@@ -11413,28 +11455,75 @@ function eliminaPermessoOrario(id){
   });
 }
 
-/* ── §47 · Collegamenti rapidi delle nuove voci in Impostazioni ── */
-function apriStraordinariCompleto(){
-  try {
-    vaiBN('rep', 0);
-    setTimeout(function(){
-      try { switchRepTab('straord'); } catch(e){}
-      var box = document.getElementById('salv-disponibili');
-      if(box && box.scrollIntoView){ try { box.scrollIntoView({ behavior:'smooth', block:'center' }); } catch(e){} }
-    }, 80);
-  } catch(e){}
+/* ── §49 · Sotto-pagine dedicate (Straordinari / Ferie) ──────────────────
+   Il contenuto reale viene SPOSTATO nel contenitore della sotto-pagina: gli
+   ID restano identici, quindi tutti i render (`renderStraord`,
+   `renderSalvadanaio`, `renderFeriePool`, `renderPermessiStudio`) continuano
+   a funzionare senza duplicare markup né toccare i dati. */
+function _subpagSposta(name){
+  if(name === 'straord'){
+    var src = document.getElementById('rep-tab-straord');
+    var dst = document.getElementById('subpag-straord-body');
+    if(src && dst && src.parentNode !== dst){ dst.appendChild(src); }
+    if(src) src.style.display = 'block';
+    var ph = document.getElementById('rep-straord-moved');
+    if(ph) ph.style.display = 'block';
+  } else if(name === 'ferie'){
+    var srcF = document.getElementById('sec-ferie');
+    var dstF = document.getElementById('subpag-ferie-body');
+    if(srcF && dstF && srcF.parentNode !== dstF){ dstF.appendChild(srcF); }
+    if(srcF) srcF.style.display = 'block';
+  }
 }
-function apriFerieLicenze(){
+
+function apriSubpag(name){
   try {
-    vaiBN('imp', 99);
-    setTimeout(function(){
-      try { toggleImpSec('sec-ferie', 'arr-ferie'); } catch(e){}
+    name = (name === 'ferie') ? 'ferie' : 'straord';
+    _subpagSposta(name);
+    ['straord','ferie'].forEach(function(k){
+      var p = document.getElementById('subpag-' + k);
+      if(p) p.style.display = (k === name) ? '' : 'none';
+    });
+    var imp = document.getElementById('pag-imp');
+    if(imp) imp.classList.add('sub-open');
+    if(typeof vaiBN === 'function') vaiBN('imp', 99);
+    if(name === 'straord'){
+      try { renderStraord(); } catch(e){}
+      try { renderSalvadanaio(); } catch(e){}
+    } else {
+      try { renderFeriePool(); } catch(e){}
       try { renderPermessiStudio(); } catch(e){}
-      var sec = document.getElementById('sec-ferie');
-      if(sec && sec.scrollIntoView){ try { sec.scrollIntoView({ behavior:'smooth', block:'center' }); } catch(e){} }
-    }, 90);
+    }
+    var cont = document.querySelector('.cont');
+    if(cont) cont.scrollTop = 0;
+    if(navigator.vibrate) navigator.vibrate(6);
+  } catch(e){ console.warn('apriSubpag:', e && e.message); }
+}
+
+function chiudiSubpag(){
+  try {
+    var imp = document.getElementById('pag-imp');
+    if(imp) imp.classList.remove('sub-open');
+    ['straord','ferie'].forEach(function(k){
+      var p = document.getElementById('subpag-' + k);
+      if(p) p.style.display = 'none';
+    });
+    /* riporta il pannello nella sua sede originale (pagina Report) */
+    var ph = document.getElementById('rep-straord-moved');
+    var st = document.getElementById('rep-tab-straord');
+    if(ph && ph.parentNode && st && st.parentNode !== ph.parentNode){
+      ph.parentNode.insertBefore(st, ph.nextSibling);
+      st.style.display = 'none';
+    }
+    if(ph) ph.style.display = 'none';
+    var cont = document.querySelector('.cont');
+    if(cont) cont.scrollTop = 0;
   } catch(e){}
 }
+
+/* ── §47 · Collegamenti rapidi delle nuove voci in Impostazioni ── */
+function apriStraordinariCompleto(){ apriSubpag('straord'); }
+function apriFerieLicenze(){ apriSubpag('ferie'); }
 
 /* ── §47 · Changelog in Impostazioni: SOLO l'ultima release ── */
 function renderChangelogImp(){
@@ -13251,6 +13340,10 @@ async function richiestaTrasfRep() {
 var _bnOrder = ['dash','ag','cal','imp'];
 function vaiBN(pg, idx) {
   console.log('[Nav] vaiBN chiamata:', pg);
+  /* §49 — cambiando pagina si chiude l'eventuale sotto-pagina di Impostazioni */
+  if(pg !== 'imp' && typeof chiudiSubpag === 'function'){
+    try { chiudiSubpag(); } catch(e){}
+  }
   _playUiSound('nav');
   haptic('light');
   document.querySelectorAll(".bn-item").forEach(function(b){ b.classList.remove("on"); });
@@ -14342,11 +14435,17 @@ function renderDash() {
 
 /* ---------- WIDGET STRAORDINARI OGGI ---------- */
 function renderWidgetProssimo(me) {
+  /* §49 — non uscire se manca il wrapper: gli #wstr-* possono vivere altrove
+     (es. dopo un refactor della Dashboard). Si aggiorna ciò che esiste. */
   var el = document.getElementById('widget-prossimo');
-  if (!el) return;
 
   var oggi = _oggi();
-  var tutti = _salvVociLavoro(lsG('ct_straord', []));
+  /* Normalizza SEMPRE le date: voci legacy in DD/MM/YYYY non venivano contate */
+  var tutti = _salvVociLavoro(lsG('ct_straord', [])).map(function(v){
+    var c = {}; for(var k in v) c[k] = v[k];
+    c.data = (_nfNormDataISO(v.data) || '').slice(0, 10);
+    return c;
+  }).filter(function(v){ return /^\d{4}-\d{2}-\d{2}$/.test(v.data); });
 
   // Ore oggi
   var oggiVoci = tutti.filter(function(v){ return v.data === oggi; });
