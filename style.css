@@ -10635,11 +10635,30 @@ html[data-motion="off"] #m-whats-new .wn-cta:active{ transform: none; }
   background: var(--ios-grouped-bg);
   min-height: 100%;
 }
+/* §51 — visibilità garantita: qualunque regola legacy che nasconde le .pag
+   viene superata (id + classe + !important, selettore ad alta specificità) */
+#pg-app .cont > #subpag-straord.on,
+#pg-app .cont > #subpag-ferie.on{
+  display: block !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  height: auto !important;
+}
 #subpag-straord .imp-subpage-bar,
 #subpag-ferie .imp-subpage-bar{
   background: linear-gradient(to bottom, var(--ios-grouped-bg) 78%, transparent);
 }
 #subpag-straord .rep-straord-mese{ margin-top: 2px; }
+/* Messaggio di riserva quando non ci sono dati (mai schermo bianco) */
+.subpag-empty{
+  padding: 22px 16px;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--txt2);
+  border-radius: 14px;
+  background: var(--ios-card-bg);
+  border: 0.5px solid var(--ios-sep);
+}
 /* Con una sotto-pagina aperta si nasconde il resto delle Impostazioni */
 #pag-imp.sub-open > :not(.imp-subpage){ display: none !important; }
 #pag-imp.sub-open > .imp-subpage[style*="display: none"]{ display: none !important; }

@@ -4,14 +4,14 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no,viewport-fit=cover,interactive-widget=resizes-content">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>C-TURNI v5.13.1</title>
+<title>C-TURNI v5.13.2</title>
 <link rel="manifest" href="manifest.json">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="C-Turni">
 <meta name="theme-color" content="#0d1b2a" id="theme-color-meta">
 <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%230d1b2a'/%3E%3Cpolygon points='50,12 56,32 76,32 60,44 66,64 50,52 34,64 40,44 24,32 44,32' fill='%23c8a84b'/%3E%3Ctext x='50' y='88' text-anchor='middle' font-size='28' font-weight='900' font-family='Arial,sans-serif' fill='%23ffffff' letter-spacing='2'%3ECT%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=5.13.1">
+<link rel="stylesheet" href="style.css?v=5.13.2">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 </head>
 <body>
@@ -1404,7 +1404,7 @@
           </div>
           <div class="m3-row tap" onclick="apriWhatsNew()">
             <div class="m3-row-ico" style="background:rgba(41,121,255,.12)">🛠</div>
-            <div class="m3-row-body"><div class="m3-row-title">Versione</div><div class="m3-row-sub" id="imp-ver-sub">C-TURNI v5.13.1 — Emanuele Di Leo</div></div>
+            <div class="m3-row-body"><div class="m3-row-title">Versione</div><div class="m3-row-sub" id="imp-ver-sub">C-TURNI v5.13.2 — Emanuele Di Leo</div></div>
             <div class="m3-row-right">›</div>
           </div>
           <div class="m3-row tap" onclick="_nfControllaAggiornamenti()" style="border-top:1px solid var(--border)">
@@ -1431,11 +1431,6 @@
             <div class="m3-row-right">›</div>
           </div>
         </div><!-- /isola info -->
-
-
-  </div>
-</div>
-
 <!-- OVERLAY PENDING APPROVAZIONE -->
 <div id="overlay-pending" style="display:none;position:fixed;inset:0;z-index:99999;background:var(--bg);flex-direction:column;align-items:center;justify-content:center;padding:32px;text-align:center">
   <div style="font-size:64px;margin-bottom:16px">⏳</div>
@@ -2270,8 +2265,9 @@ Seleziona i fogli Excel che vuoi importare. I fogli non selezionati verranno ign
       </div>
 
     </main>
-  </div>
-</div><!-- /pg-app -->
+  </div><!-- /.body -->
+  </div><!-- /pg-app -->
+
 
 <div id="notif-overlay" onclick="chiudiNotifCenter()" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9980;transition:opacity .3s;opacity:0;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)"></div>
 <div id="notif-drawer" style="position:fixed;top:0;left:0;right:0;z-index:9990;background:var(--bg);border-radius:0 0 28px 28px;box-shadow:0 12px 40px rgba(0,0,0,.45);transform:translateY(-110%);transition:transform .35s cubic-bezier(.2,0,0,1);max-height:85vh;display:flex;flex-direction:column;">
@@ -2603,7 +2599,7 @@ Seleziona i fogli Excel che vuoi importare. I fogli non selezionati verranno ign
   <div class="mbox wn-box">
     <div class="mhan"></div>
     <div class="wn-head">
-      <div class="wn-ver-pill" id="wn-ver">v5.13.1</div>
+      <div class="wn-ver-pill" id="wn-ver">v5.13.2</div>
       <div class="wn-title" id="wn-title">Novità in C-Turni</div>
       <div class="wn-date" id="wn-date">Novembre 2026</div>
     </div>
@@ -2832,8 +2828,8 @@ function chiudiSheetGiorno() {
 <script src="db.js?v=1.0.0"></script>
 <script src="state.js?v=1.0.0"></script>
 <script src="Game/carabiniere-runner.js?v=2.0.0"></script>
-<script src="app.js?v=5.13.1"></script>
-<script type="module" src="firebase-manager.js?v=5.13.1"></script>
+<script src="app.js?v=5.13.2"></script>
+<script type="module" src="firebase-manager.js?v=5.13.2"></script>
 
 <!-- MODAL CONFIRM CUSTOM -->
 <div id="m-confirm" class="modal" style="z-index:99999">

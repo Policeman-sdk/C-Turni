@@ -2,16 +2,14 @@
 // §41 · VERSIONE APP + CHANGELOG — unico punto da aggiornare a ogni rilascio.
 // Deve restare allineato a: `?v=` in index.html e CACHE_NAME nel SW.
 // ══════════════════════════════════════════════════════════════════════
-var CT_APP_VERSION = '5.13.1';
+var CT_APP_VERSION = '5.13.2';
 var CT_CHANGELOG = {
   version: CT_APP_VERSION,
   date: 'Novembre 2026',
   title: 'Novità in C-Turni',
   items: [
     { icon: '🩹', badge: 'Fix', title: 'Schermate Straordinari e Ferie/150h',
-      desc: 'Niente più pagina bianca: le due schermate dedicate ora mostrano subito i dati e hanno il tasto ‹ Impostazioni.' },
-    { icon: '🧹', badge: 'Fix', title: 'Vecchio menu duplicato rimosso',
-      desc: 'In Impostazioni resta solo la categoria Ore, Ferie & Licenze con le due voci pulite.' }
+      desc: 'Risolto definitivamente il caricamento delle schermate dedicate: ora si aprono sempre, con contenuti e tasto ‹ Impostazioni.' }
   ]
 };
 
@@ -11463,7 +11461,11 @@ function eliminaPermessoOrario(id){
 function _subpagMostra(id){
   document.querySelectorAll('.pag').forEach(function(p){ p.classList.remove('on'); });
   var t = document.getElementById(id);
-  if(t) t.classList.add('on');
+  if(t){
+    t.classList.add('on');                 // stessa classe attiva usata da vaiBN()
+    /* nessun display:none inline deve sopravvivere */
+    try { t.style.display = ''; t.style.removeProperty('display'); } catch(e){}
+  }
   document.querySelectorAll('.bn-item').forEach(function(b){ b.classList.remove('on'); });
   var bn = document.getElementById('bn-imp');
   if(bn) bn.classList.add('on');
@@ -11472,20 +11474,50 @@ function _subpagMostra(id){
   window._subpagAttiva = id;
 }
 
+/* Se per qualsiasi motivo il contenuto non viene renderizzato, mostra un
+   messaggio: MAI uno schermo completamente bianco. */
+function _subpagFallback(bodyId, msg){
+  try {
+    var body = document.getElementById(bodyId);
+    if(!body) return;
+    var vis = 0;
+    for(var i = 0; i < body.children.length; i++){
+      var c = body.children[i];
+      if(c.style.display !== 'none' && getComputedStyle(c).display !== 'none') vis++;
+    }
+    var old = body.querySelector('.subpag-empty');
+    if(vis > 0){ if(old) old.remove(); return; }
+    if(old) return;
+    var d = document.createElement('div');
+    d.className = 'subpag-empty';
+    d.textContent = msg || 'Nessun dato disponibile al momento.';
+    body.appendChild(d);
+  } catch(e){}
+}
+
 function apriSubpagStraord(){
   _subpagMostra('subpag-straord');
-  try { renderStraord(); } catch(e){ console.warn('subpag straord:', e && e.message); }
-  try { renderSalvadanaio(); } catch(e){ console.warn('subpag salvadanaio:', e && e.message); }
-  try { if(typeof _nfRenderOreUI === 'function') _nfRenderOreUI(); } catch(e){}
+  try { renderStraord(); } catch(e){ console.error('[subpag-straord] renderStraord:', e); }
+  try { renderSalvadanaio(); } catch(e){ console.error('[subpag-straord] renderSalvadanaio:', e); }
+  try { if(typeof _nfRenderOreUI === 'function') _nfRenderOreUI(); } catch(e){ console.error('[subpag-straord] _nfRenderOreUI:', e); }
+  _subpagFallback('subpag-straord-body', 'Nessuno straordinario registrato. Usa + Aggiungi per iniziare.');
   try { if(navigator.vibrate) navigator.vibrate(6); } catch(e){}
 }
 
 function apriSubpagFerie(){
   _subpagMostra('subpag-ferie');
-  try { renderFeriePool(); } catch(e){ console.warn('subpag ferie:', e && e.message); }
-  try { renderPermessiStudio(); } catch(e){ console.warn('subpag studio:', e && e.message); }
+  try { renderFeriePool(); } catch(e){ console.error('[subpag-ferie] renderFeriePool:', e); }
+  try { renderPermessiStudio(); } catch(e){ console.error('[subpag-ferie] renderPermessiStudio:', e); }
+  _subpagFallback('subpag-ferie-body', 'Nessun saldo ferie configurato. Aggiungi un anno per iniziare.');
   try { if(navigator.vibrate) navigator.vibrate(6); } catch(e){}
 }
+
+/* §51 — esposizione esplicita su window (gli onclick sono attributi HTML) */
+window.apriSubpagStraord = apriSubpagStraord;
+window.apriSubpagFerie   = apriSubpagFerie;
+window.chiudiSubpagImp   = chiudiSubpagImp;
+window.apriSubpag        = apriSubpag;
+window.chiudiSubpag      = chiudiSubpag;
 
 function chiudiSubpagImp(){
   window._subpagAttiva = null;

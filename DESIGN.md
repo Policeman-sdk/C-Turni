@@ -1392,3 +1392,41 @@ Due sotto-pagine iOS 27 dentro `#pag-imp`: **`#subpag-straord`** e **`#subpag-fe
 `node --check` OK su `app.js` e `firebase-messaging-sw.js` · graffe CSS **2290/2290** · UTF-8 pulito · 0 file temporanei.
 Cache: `style.css?v=5.13.0`, `app.js?v=5.13.0`, `firebase-manager.js?v=5.13.0`, `CACHE_NAME='c-turni-v5.13.0'`.
 ⚠️ *Ambiente*: il Chrome headless della sessione non produce dump DOM, quindi la verifica di sotto-pagine e widget è **statica** (presenza di ID/handler) + test Node sulle funzioni pure; le suite browser `fix39`–`fix47` erano verdi nella tornata precedente.
+
+## §50 — Fix pagina bianca delle schermate dedicate + rimozione vecchio menu (v5.13.1)
+
+**Causa della pagina bianca.** Le due schermate erano state create **dentro `#pag-imp`** come `.imp-subpage` (classe con `display:none`) e il codice mostrava la sotto-pagina con `style.display = ''`: rimuovendo lo stile inline riaffiorava la regola `display:none` della classe → **schermo vuoto**. Inoltre il contenuto reale veniva spostato a runtime e i suoi contenitori erano nascosti (`#rep-tab-straord` con `display:none`, `#sec-ferie` senza `.open`), quindi anche in caso di visibilità della pagina non si sarebbe visto nulla.
+
+**Struttura corretta (statica).**
+- `#subpag-straord` e `#subpag-ferie` sono ora **`.pag` figlie dirette di `.cont`** (prima di `</main>`, allo stesso livello di `#pag-dash`, `#pag-imp`, …), con sfondo `var(--ios-grouped-bg)`, `min-height:100%` e barra sticky con **`‹ Impostazioni`** (`chiudiSubpagImp()`).
+- Il **contenuto reale è stato spostato** (non duplicato) dentro di loro: `#rep-tab-straord` (selettore mese, + Aggiungi, voci, salvadanaio, giorni *Recupero ore*, *Permessi orari*, chiusure/riaperture mesi) e `#sec-ferie` (riepilogo ferie, pool per anno, 150h studio).
+- Resi **visibili**: `#rep-tab-straord` con `display:block`, `#sec-ferie` con la classe `open`.
+- **ZERO ID duplicati**: verificato che `#salv-disponibili`, `#salv-hd-tot`, `#salv-mese-corrente`, `#salv-mesi-passati`, `#salv-pagati`, `#straord-detail`, `#ferie-pool-list`, `#ferie-summary`, `#studio-rimanenti/dettaglio/progress`, `#rep-tab-straord`, `#sec-ferie`, `#subpag-*` esistano **una sola volta** (test automatico).
+
+**Vecchio menu rimosso.** Eliminati da Impostazioni la riga *Ferie & Licenze* con la sua sezione espandibile (nessun `toggleImpSec('sec-ferie')` residuo, `#arr-ferie` assente). In `#pag-rep` il vecchio pannello non esiste più: al suo posto il collegamento `#rep-straord-moved` («⏱️ Apri Straordinari & Salvadanaio»). In Impostazioni resta solo **ORE, FERIE & LICENZE** con le due voci pulite.
+
+**Navigazione e render.** Nuove funzioni `apriSubpagStraord()` / `apriSubpagFerie()` / `chiudiSubpagImp()`: tolgono `.on` a tutte le `.pag`, mostrano solo la schermata richiesta, **mantengono illuminata la tab Impostazioni** (`#bn-imp.on`), azzerano `.cont.scrollTop`, e richiamano subito i render dentro `try/catch` (`renderStraord` + `renderSalvadanaio` + `_nfRenderOreUI` per gli straordinari; `renderFeriePool` + `renderPermessiStudio` per le ferie). `apriSubpag('straord'|'ferie')` resta come alias per tutti i punti esistenti; `vaiBN()` toglie `.on` a ogni `.pag`, quindi le due schermate non restano mai sovrapposte. `switchRepTab` non tocca più il `display` del pannello spostato.
+
+**Verifica** — nuovo test **`scripts/test-subpag-dom.mjs`** (in `npm test`, parsing statico di `index.html`): ID univoci (15 controlli), `#subpag-*` con classe `pag` e **fuori** dal blocco `#pag-imp` (calcolo dell'indice di chiusura), pannello straordinari `display:block`, `#sec-ferie.open`, contenuti dentro i rispettivi `body`, assenza del vecchio toggle/riga, presenza del tasto `‹ Impostazioni`.
+`npm test` **verde (6 suite)** · `node --check` OK su `app.js` e `firebase-messaging-sw.js` · graffe CSS **2293/2293** · UTF-8 pulito.
+Cache: `style.css?v=5.13.1`, `app.js?v=5.13.1`, `firebase-manager.js?v=5.13.1`, `CACHE_NAME='c-turni-v5.13.1'`.
+
+⚠️ *Incidente durante il lavoro (riparato)*: lo spostamento statico dei blocchi è stato fatto con uno script PowerShell che ha fallito a metà (indice di inserimento errato) **dopo** aver rimosso i blocchi; il file era stato scritto senza i contenuti di Straordinari e Ferie. Rilevato subito, ho ripristinato entrambi i blocchi dalla **versione 5.13.0 pubblicata** (47 + 59 righe) e li ho reinseriti nelle nuove schermate, con **validazione preventiva** che ogni ID fosse presente esattamente una volta prima di scrivere. Verificato inoltre che i caratteri accentati/emoji introdotti dallo script siano corretti (0 `U+FFFD`, 0 sequenze mojibake).
+
+## §51 — Diagnosi e fix definitivo pagina bianca delle schermate dedicate (v5.13.2)
+
+**Diagnosi (misurata, prima di scrivere codice).**
+1. **CSS** — la regola `.pag:not(#pag-turni){display:none!important}` è **dentro `@media print`** (innocua). Conteggio reale: `.pag{display:none}` + `.pag.on{display:block}`; `vaiBN` usa la classe **`.on`**.
+2. **DOM** — con un parser a stack la catena degli antenati diceva: `pag-dash/pag-cal/pag-imp → body > #pg-app > .body > main.cont` ma **`#subpag-straord/#subpag-ferie → body`** (fuori da `#pg-app`). Il bilancio dei `<div>` da `#pag-imp` mostrava profondità **0 alla riga 1433**, quindi le due `</div>` successive chiudevano **`.body` e `#pg-app`** e tutto il resto (modali compresi) finiva nel `<body>`: da qui la pagina bianca (l'app è in `body{position:fixed;overflow:hidden}` e i subpag restavano fuori dallo shell).
+3. **Handler** — gli `onclick` puntavano correttamente a `apriStraordinariCompleto()` / `apriFerieLicenze()`, ma le funzioni non erano esposte esplicitamente su `window`.
+4. **Render** — nessun `null.innerHTML` bloccante individuato (tutti gli accessi hanno guardie `if(el)`), ma senza shell visibile non si vedeva nulla.
+
+**Fix.**
+- **Struttura ricomposta**: `</div>` di chiusura di `#pag-imp`, poi **overlay + modali**, poi **`#subpag-straord` e `#subpag-ferie`**, infine `</main>` + `</div>` (`.body`) + `</div>` (`#pg-app`) e il resto (notify-drawer, sheet, spinner, script). Verificato col parser: tutte e quattro le pagine (e i subpag) hanno catena `body > #pg-app.pg > .body > main.cont`; stack finale **0**.
+- **CSS ad alta specificità** (§51): `#pg-app .cont > #subpag-straord.on, #pg-app .cont > #subpag-ferie.on { display:block!important; visibility:visible!important; opacity:1!important; height:auto!important }` → nessuna regola legacy può nasconderle; aggiunto anche lo stile `.subpag-empty`.
+- **Router** (`_subpagMostra`): rimuove `.on` a tutte le `.pag`, aggiunge **la stessa `.on` di `vaiBN()`**, **cancella eventuali `display:none` inline**, tiene illuminata la tab Impostazioni, azzera `.cont.scrollTop`. `apriSubpagStraord()` / `apriSubpagFerie()` / `chiudiSubpagImp()` sono **esposte su `window`**; i render sono in `try/catch` con `console.error` dedicato (`renderStraord`, `renderSalvadanaio`, `_nfRenderOreUI`, `renderFeriePool`, `renderPermessiStudio`).
+- **Mai schermo vuoto**: `_subpagFallback()` verifica che il corpo della schermata abbia almeno un figlio visibile e, altrimenti, mostra un messaggio («Nessuno straordinario registrato…» / «Nessun saldo ferie configurato…»).
+
+**Verifiche** — test `scripts/test-subpag-dom.mjs` esteso (§50/§51) e verde: ID univoci (15), catene `main.cont` per `#pag-dash`, `#pag-imp`, `#subpag-straord`, `#subpag-ferie`, `.pag` + posizione prima di `</main>`, pannello `display:block`, `#sec-ferie.open`, contenuti dentro i rispettivi body, assenza del vecchio menu, **regola CSS di visibilità forzata**, **export su `window`**, presenza di `_subpagFallback`, uso della classe `.on`.
+`npm test` **verde (6 suite)** · `node --check` OK su `app.js`, `firebase-messaging-sw.js`, `firebase-manager.js` · graffe CSS **2295/2295** · UTF-8 pulito · 0 file temporanei.
+Cache: `style.css?v=5.13.2`, `app.js?v=5.13.2`, `firebase-manager.js?v=5.13.2`, `CACHE_NAME='c-turni-v5.13.2'`.
