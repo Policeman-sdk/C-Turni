@@ -3,7 +3,7 @@
   "version": "5.0.0-beta",
   "private": true,
   "scripts": {
-    "test": "node scripts/smoke.mjs && node scripts/test-excel-import.mjs",
+    "test": "node scripts/smoke.mjs && node scripts/test-excel-import.mjs && node scripts/test-notif-anticipo.mjs && node scripts/test-ferie-dinamiche.mjs",
     "prepare:web": "node scripts/prepareWeb.mjs",
     "android:add": "npm run prepare:web && npx cap add android",
     "android:sync": "npm run prepare:web && npx cap sync android",

@@ -2,18 +2,16 @@
 // §41 · VERSIONE APP + CHANGELOG — unico punto da aggiornare a ogni rilascio.
 // Deve restare allineato a: `?v=` in index.html e CACHE_NAME nel SW.
 // ══════════════════════════════════════════════════════════════════════
-var CT_APP_VERSION = '5.10.0';
+var CT_APP_VERSION = '5.12.0';
 var CT_CHANGELOG = {
   version: CT_APP_VERSION,
   date: 'Novembre 2026',
   title: 'Novità in C-Turni',
   items: [
-    { icon: '🔔', badge: 'Novità', title: 'Notifiche ibride',
-      desc: 'La coda gira sul telefono e, prima di avvisarti, verifica su Firebase che il turno esista ancora: se è cambiato usa i dati reali.' },
-    { icon: '🚫', badge: 'Fix', title: 'Zero notifiche duplicate',
-      desc: 'Tag univoco per evento e registro degli invii condiviso tra app e push: lo stesso avviso non arriva più due volte.' },
-    { icon: '👆', badge: 'Novità', title: 'Tocca e apri',
-      desc: 'Toccando una notifica l\'app si apre direttamente sulla sezione giusta (Calendario, Agenda o Dashboard).' }
+    { icon: '🏖️', badge: 'Fix', title: 'Ferie e licenze automatiche',
+      desc: 'Contano anche i turni con sigla F: il saldo scala da solo giorno dopo giorno, senza più scali doppi.' },
+    { icon: '📅', badge: 'Novità', title: 'Promemoria giorni programmati',
+      desc: 'Nei Saldi (Dashboard e Impostazioni) vedi quanti giorni sono già in calendario e quanti restano liberi.' }
   ]
 };
 
@@ -476,25 +474,125 @@ function _entitlementOwner(t){return String(t.ownerUid||t.uid||t.pid||'');}
 function _isRecuperoConsumatoTurno(t){return !!t&&(t.tipo==='recupero'||String(t.codice||'').trim()==='2');}
 function _syncEntitlements(){var me=lsG('ct_me',null),s=lsG('ct_session',null);if(me){me.ct_recuperi=lsG('ct_recuperi',[]);me.ct_fest_sopp=lsG('ct_fest_sopp',[]);me.recuperiExtra=me.ct_recuperi.filter(function(r){return !r.usato;}).length;lsS('ct_me',me);}if(window.FirebaseModule){window.FirebaseModule.savePersona().catch(function(){});if(me&&s&&s.userId)window.FirebaseModule.saveUserProfile(s.userId,me,me.reparto).catch(function(){});}}
 function _consumaLicenzaTurno(t){
-  if(!t||['ferie','licenza'].indexOf(t.tipo)===-1)return true;
-  if(_isRecuperoOreTurno(t))return true; // giorno pagato con le ore del salvadanaio: non scala dal pool
-  var pool=getFeriePool(t.pid).slice().sort(function(a,b){return a.anno-b.anno;});
-  var e=pool.find(function(x){return Number(x.giorni)>0;});
-  if(!e){toast('Nessun giorno di ferie/licenza disponibile','err');return false;}
-  e.giorni--;t.licenzaAnnoConsumata=e.anno;saveFeriePool(t.pid,pool);return true;
+  if(!t) return true;
+  if(!_isFerieLicenzaTurno(t)) return true;
+  /* §48 — nessuno scalo distruttivo: il saldo è calcolato dai turni.
+     Qui verifichiamo solo che ci sia un giorno disponibile (le date future
+     consumano i giorni "ancora liberi", quelle passate i residui ad oggi). */
+  try {
+    var s = getFerieSummary(t.pid);
+    var iso = (_nfNormDataISO(t.data) || '').slice(0, 10);
+    var futura = iso && iso > _oggi();
+    var disponibili = futura ? s.libereReali : s.residueAttuali;
+    if(disponibili <= 0){
+      toast('Nessun giorno di ferie/licenza disponibile', 'err');
+      return false;
+    }
+    return true;
+  } catch(e){ return true; }
 }
 function _restituisciLicenzaTurno(t){
-  if(!t||(!t.licenzaAnnoConsumata&&t.tipo!=='ferie'))return;
-  var pool=getFeriePool(t.pid).slice().sort(function(a,b){return a.anno-b.anno;});if(!pool.length)return;
-  var anno=Number(t.licenzaAnnoConsumata||pool[0].anno),e=pool.find(function(x){return Number(x.anno)===anno;});
-  if(e)e.giorni=Number(e.giorni||0)+1;else pool.push({anno:anno,giorni:1});
-  saveFeriePool(t.pid,pool);delete t.licenzaAnnoConsumata;
+  /* §48 — non c'è nulla da restituire: senza scalo distruttivo il saldo si
+     riallinea da solo quando il turno viene eliminato o spostato. */
+  if(t && typeof t === 'object' && t.licenzaAnnoConsumata !== undefined) delete t.licenzaAnnoConsumata;
 }
 // ── RECUPERO ORE: giorni di licenza generati dal salvadanaio straordinari ──
 // Il turno ha tipo 'licenza' + codice 'RECUPERO ORE': non scala il pool ferie/licenze,
 // consuma invece le ore del salvadanaio (e le restituisce se il turno viene eliminato o modificato).
 function _isRecuperoOreTurno(t){
   return !!t && (t.recuperoOre===true || String(t.codice||'').trim().toUpperCase()==='RECUPERO ORE');
+}
+
+/* ══ §48 · FERIE/LICENZE — riconoscimento canonico e calcolo dinamico ═════
+   Il pool (`getFeriePool`) torna a rappresentare il MONTE BASE dell'anno:
+   i giorni goduti/programmati si ricavano sempre dai turni in `ct_t`, così
+   il saldo scala da solo con l'avanzare della data e si riallinea appena un
+   turno viene spostato o eliminato (nessuno scalo distruttivo). */
+function _isFerieLicenzaTurno(t){
+  if(!t) return false;
+  if(_isRecuperoOreTurno(t)) return false;                 // mai i giorni "Recupero ore"
+  if(t.tipo === 'ferie') return true;
+  var cod = String(t.codice || '').trim().toUpperCase();
+  return cod === 'F' || cod === 'L';
+}
+
+/* Conteggio giorni F/L dell'utente (o del pid indicato) rispetto a oggi. */
+function _ferieTurniInfo(pid, me){
+  me = me || lsG('ct_me', null);
+  var oggi = _oggi();
+  var info = { godute: 0, programmate: 0, prossima: '', date: [] };
+  var wantPid = (pid === undefined || pid === null || pid === '')
+    ? null : String(pid);
+  (lsG('ct_t', []) || []).forEach(function(t){
+    if(!t) return;
+    if(!_isFerieLicenzaTurno(t)) return;
+    var isMine = (typeof _isMioTurnoStrict === 'function') ? _isMioTurnoStrict(t, me) : false;
+    var samePid = wantPid && String(t.pid) === wantPid;
+    if(!isMine && !samePid) return;
+    var iso = (_nfNormDataISO(t.data) || '').slice(0, 10);
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return;
+    info.date.push(iso);
+    if(iso <= oggi) info.godute++;
+    else {
+      info.programmate++;
+      if(!info.prossima || iso < info.prossima) info.prossima = iso;
+    }
+  });
+  info.date.sort();
+  return info;
+}
+
+/* Riepilogo unico usato da widget Saldi, Impostazioni e validazioni. */
+function getFerieSummary(pid){
+  var me = lsG('ct_me', null);
+  var poolPid = (pid === undefined || pid === null || pid === '') ? (me ? me.id : '') : pid;
+  var pool = [];
+  try { pool = (typeof getFeriePool === 'function') ? (getFeriePool(poolPid) || []) : []; } catch(e){ pool = []; }
+  var monteTotale = pool.reduce(function(a, x){ return a + (Number(x.giorni) || 0); }, 0);
+  var info = _ferieTurniInfo(poolPid, me);
+  var residueAttuali = Math.max(0, monteTotale - info.godute);
+  var libereReali = Math.max(0, residueAttuali - info.programmate);
+  return {
+    monteTotale: monteTotale,
+    godute: info.godute,
+    programmate: info.programmate,
+    residueAttuali: residueAttuali,
+    libereReali: libereReali,
+    prossimaProgrammata: info.prossima || '',
+    anni: pool
+  };
+}
+
+/* Migrazione una-tantum: il vecchio modello sottraeva i giorni dal pool al
+   salvataggio (anche per le date future) e li annotava sul turno con
+   `licenzaAnnoConsumata`. Qui li ri-aggiunge una sola volta, così il pool
+   torna a essere il monte base e i conteggi diventano dinamici. */
+function _ferieRebaseV1(){
+  try {
+    if(localStorage.getItem('ct_ferie_rebase_v1') === '1') return 0;
+    var T = lsG('ct_t', []) || [];
+    var perPid = {};
+    T.forEach(function(t){
+      if(!t || t.licenzaAnnoConsumata === undefined || t.licenzaAnnoConsumata === null || t.licenzaAnnoConsumata === '') return;
+      var key = String(t.pid === undefined || t.pid === null ? '' : t.pid);
+      if(!key) return;
+      perPid[key] = perPid[key] || {};
+      var a = String(t.licenzaAnnoConsumata);
+      perPid[key][a] = (perPid[key][a] || 0) + 1;
+    });
+    var changed = 0;
+    Object.keys(perPid).forEach(function(pid){
+      var pool = (typeof getFeriePool === 'function') ? (getFeriePool(pid) || []) : [];
+      if(!pool.length) return;
+      var nuovo = pool.map(function(x){
+        var add = perPid[pid][String(x.anno)] || 0;
+        return add ? { anno: x.anno, giorni: (Number(x.giorni) || 0) + add } : x;
+      });
+      try { saveFeriePool(pid, nuovo); changed++; } catch(e){}
+    });
+    localStorage.setItem('ct_ferie_rebase_v1', '1');
+    return changed;
+  } catch(e){ return 0; }
 }
 function _consumaRecuperoOreTurno(t){
   if(!_isRecuperoOreTurno(t))return true;
@@ -2702,6 +2800,9 @@ window.addEventListener("DOMContentLoaded",function(){
         if(typeof renderPermessiStudio === 'function') renderPermessiStudio();
         if(typeof _nfRenderOreUI === 'function') _nfRenderOreUI();
         if(typeof renderCal === 'function') renderCal();
+        /* §48 — saldo ferie dinamico (i giorni F/L goduti/programmati cambiano) */
+        try { if(typeof renderFeriePool === 'function') renderFeriePool(); } catch(e){}
+        try { if(typeof renderWidgetSaldi === 'function') renderWidgetSaldi(); } catch(e){}
         /* §46 — ricostruisci la coda notifiche dai dati aggiornati */
         try { if(typeof _nfNotifQueueRebuild === 'function') _nfNotifQueueRebuild(); } catch(e){}
       });
@@ -2745,6 +2846,9 @@ window.addEventListener("DOMContentLoaded",function(){
         if(typeof renderOggi       === 'function') renderOggi();
         if(typeof stats            === 'function') stats();
         if(typeof renderCal        === 'function') renderCal();
+        /* §48 — ricalcola il saldo ferie anche dopo la sync dal cloud */
+        try { if(typeof renderFeriePool === 'function') renderFeriePool(); } catch(e){}
+        try { if(typeof renderWidgetSaldi === 'function') renderWidgetSaldi(); } catch(e){}
       }, 120);
     });
   });
@@ -2938,8 +3042,7 @@ function _nfNotifQueueRebuild(_force){
     var me = lsG('ct_me', null);
     if(!me) return Promise.resolve(0);
     var prefs  = lsG('ct_notif_prefs', {});
-    var preMin = parseInt(lsG('ct_notif_pre', 60), 10);
-    if(isNaN(preMin) || preMin < 0) preMin = 60;
+    var preMin = _nfAnticipoMin();   // §47 — sempre l'anticipo scelto dall'utente
     var T   = _turniMieiUnici(lsG('ct_t', []), me);
     var AG  = lsG('ct_ag', []) || [];
     var now = new Date();
@@ -3113,7 +3216,7 @@ function controllaNotifiche(){
   if(typeof window._sanitizeMyPid === 'function') window._sanitizeMyPid(me);   // §26
   var prefs=lsG("ct_notif_prefs",{mattina:true,todo:true,agenda:true,festivi:true,preturno:true});
   if(prefs.preturno===false)return;
-  var preMin=lsG("ct_notif_pre",60);
+  var preMin=_nfAnticipoMin();   // §47 — ore di anticipo configurate
   if(preMin<=0)return;
   var T=_turniMieiUnici(lsG("ct_t",[]), me);
   var ORI={mattina:"06:00",pomeriggio:"14:00",notte:"22:00"};
@@ -3148,7 +3251,7 @@ function schedulaPreTurniFirebase(){
   if(typeof window._sanitizeMyPid === 'function') window._sanitizeMyPid(me);   // §26
   var prefs=lsG("ct_notif_prefs",{preturno:true});
   if(prefs.preturno===false)return;
-  var preMin=lsG("ct_notif_pre",60);if(preMin<=0)return;
+  var preMin=_nfAnticipoMin(); if(preMin<=0)return;
   var T=_turniMieiUnici(lsG("ct_t",[]), me);
   var ORI={mattina:"06:00",pomeriggio:"14:00",notte:"22:00"};
   var now=new Date();
@@ -3395,6 +3498,26 @@ function renderFeriePool(){
   }
   var annoC=new Date().getFullYear();
   var tot=pool.reduce(function(s,x){return s+x.giorni;},0);
+  /* §48 — riepilogo dinamico: residui ad oggi / programmati / ancora liberi */
+  try {
+    var _summ = (typeof getFerieSummary === 'function') ? getFerieSummary(me.id) : null;
+    var _sumEl = document.getElementById('ferie-summary');
+    if(_sumEl && _summ){
+      var _next = _summ.prossimaProgrammata ? _summ.prossimaProgrammata.split('-').reverse().join('/') : '';
+      _sumEl.innerHTML = ''
+        + '<div class="ferie-sum-row"><span class="ferie-sum-lbl">📉 Residui ad oggi</span>'
+        +   '<span class="ferie-sum-val" style="color:var(--teal)">' + _summ.residueAttuali + ' gg</span></div>'
+        + (_summ.programmate > 0
+            ? '<div class="ferie-sum-row"><span class="ferie-sum-lbl">📅 Già programmati in calendario</span>'
+              + '<span class="ferie-sum-val"><span class="ferie-sum-badge">' + _summ.programmate + ' gg</span></span></div>'
+              + (_next ? '<div class="ferie-sum-sub">prossimo: ' + _next + '</div>' : '')
+            : '<div class="ferie-sum-sub">Nessun giorno programmato in calendario</div>')
+        + '<div class="ferie-sum-row"><span class="ferie-sum-lbl">✅ Ancora liberi da programmare</span>'
+        +   '<span class="ferie-sum-val" style="color:var(--ios-accent, #007AFF)">' + _summ.libereReali + ' gg</span></div>'
+        + '<div class="ferie-sum-note">Monte totale ' + _summ.monteTotale + ' gg · godute ' + _summ.godute + ' gg</div>';
+      _sumEl.style.display = '';
+    }
+  } catch(e){}
   var maxGg=pool.length?Math.max.apply(null,pool.map(function(x){return x.giorni;})):1;
   if(maxGg===0)maxGg=1;
   var ft=document.getElementById("ferie-totale");
@@ -5707,7 +5830,7 @@ function aggNotifStatus(){
     var t=document.getElementById("tog-notif-"+k);
     if(t) t.checked = (prefs[k]!==false);
   });
-  var pre=lsG("ct_notif_pre",60);
+  var pre=_nfAnticipoMin();
   var subEl=document.getElementById("sub-preturno");
   var labels={60:"1h prima",360:"6h prima",720:"12h prima",1440:"24h prima"};
   if(subEl) subEl.textContent = labels[pre] ? "Attivo: "+labels[pre] : (pre>0?(pre>=60?(pre/60)+"h":""+pre+"min")+" prima":"Disabilitato");
@@ -5761,16 +5884,21 @@ function setPreturno(min){
 }
 // Alias usato dai nuovi bottoni anticipo pre-turno
 function setNotifPre(min){
+  min = parseInt(min, 10);
+  if(isNaN(min) || min < 0) min = 60;
   lsS("ct_notif_pre", min);
   _syncNotifPrefs();
   aggNotifStatus();
-  // Rischedulazione push con il nuovo anticipo
+  /* §47 — nuovo anticipo: azzera il dedupe dei turni futuri e rigenera subito
+     la coda in IndexedDB con i nuovi `fireAt` (prima restavano i vecchi). */
+  try { _nfNotifPurgeTurniFuturi(); } catch(e){}
   if(typeof schedulaPreTurniFirebase === 'function'){
-    lsS("ct_push_scheduled", []); // reset per forzare rischedulazione
+    lsS("ct_push_scheduled", []);
     setTimeout(schedulaPreTurniFirebase, 300);
   }
-  var labels={60:"1h prima",360:"6h prima",720:"12h prima",1440:"24h prima"};
-  toast("⏰ Notifica turno: "+(labels[min]||min+"min prima"),"ok");
+  try { if(typeof _nfNotifQueueRebuild === 'function') _nfNotifQueueRebuild(true); } catch(e){}
+  var hTxt = (min < 60) ? (min + ' minuti') : ((Math.round(min / 6) / 10) + ' ore');
+  toast("⏰ Notifica turno impostata a " + hTxt + " prima", "ok");
 }
 // Salva preferenze notifiche nel profilo utente su Firestore
 function _syncNotifPrefs(){
@@ -5780,7 +5908,7 @@ function _syncNotifPrefs(){
   var me=lsG("ct_me",null);
   if(!me) return;
   me.notif_prefs=lsG("ct_notif_prefs",{});
-  me.notif_pre=lsG("ct_notif_pre",60);
+  me.notif_pre=_nfAnticipoMin();
   lsS("ct_me",me);
   window.FirebaseModule.saveUserProfile(sess.userId,me,me.reparto).catch(function(){});
 }
@@ -9828,21 +9956,26 @@ function _calIOSDetail(){
   var P = lsG('ct_p', []);
   var fest = (typeof getNomeFestivo === 'function') ? getNomeFestivo(ds) : null;
 
+  /* §47 — il turno del giorno serve già per l'header (pillola Permesso) */
+  var _tgDia = _calTurniGiorno(T, me, ds);
+  var mio = null;
+  for(var i = 0; i < _tgDia.length; i++){
+    if(_tgDia[i] && _isMioTurnoStrict(_tgDia[i], me)){ mio = _tgDia[i]; break; }
+  }
+
   var h = '<div class="cal-detail">';
   h += '<div class="cal-detail-head"><div class="cal-detail-titles">'
     + '<div class="cal-detail-date">' + gN[d.getDay()] + ' ' + d.getDate() + ' ' + mN[d.getMonth()] + '</div>'
     + (fest ? '<div class="cal-detail-fest">🎉 ' + ctEsc(fest) + '</div>' : '')
     + '</div><div class="cal-detail-actions">'
     + '<button class="cal-pill cal-pill-primary" onclick="apriNuovoTurno(\'' + ds + '\')">+ Turno</button>'
+    + ((mio && _turnoLavorativo(mio))
+        ? '<button class="cal-pill" onclick="apriPermessoOrario(\'' + ds + '\')" title="Scala ore dal salvadanaio">⏱️ Permesso</button>'
+        : '')
     + '<button class="cal-pill" onclick="mostraGiorno(\'' + ds + '\')">Dettaglio</button>'
     + '</div></div>';
 
   // 1. Il mio turno (rispetta il filtro attivo: §45)
-  var _tgDia = _calTurniGiorno(T, me, ds);
-  var mio = null;
-  for(var i = 0; i < _tgDia.length; i++){
-    if(_tgDia[i] && _isMioTurnoStrict(_tgDia[i], me)){ mio = _tgDia[i]; break; }
-  }
   h += '<div class="cal-card cal-my-shift">';
   if(mio){
     var ti = _calTipoInfo(mio);
@@ -9890,6 +10023,25 @@ function _calIOSDetail(){
         +   (v.note ? '<div class="cal-ev-sub">' + ctEsc(v.note) + '</div>' : '')
         + '</div>'
         + '<div class="cal-ev-acts"><button class="cal-ev-btn" onclick="modificaStraord(\'' + String(v.id) + '\')" title="Modifica straordinario">✎</button></div>'
+        + '</div>';
+    });
+    h += '</div>';
+  }
+
+  // 2c. §47 — Permessi orari del giorno (scalano dal salvadanaio)
+  var _poList = _permessiOrarioGiorno(ds);
+  if(_poList.length){
+    h += '<div class="cal-card cal-perm-card">';
+    h += '<div class="cal-perm-head">⏱️ Permesso orario</div>';
+    _poList.forEach(function(v){
+      var _mn2 = Number(v.min) || 0;
+      h += '<div class="cal-ev">'
+        + '<div class="cal-ev-bar" style="background:var(--ios-teal, #0aa)"></div>'
+        + '<div style="flex:1;min-width:0">'
+        +   '<div class="cal-ev-title cal-perm-pill">⏱️ Permesso orario (-' + _minLabel(_mn2) + ')</div>'
+        +   (v.note ? '<div class="cal-ev-sub">' + ctEsc(v.note) + '</div>' : '')
+        + '</div>'
+        + '<div class="cal-ev-acts"><button class="cal-ev-btn" onclick="eliminaPermessoOrario(\'' + String(v.id) + '\')" title="Elimina permesso">🗑</button></div>'
         + '</div>';
     });
     h += '</div>';
@@ -10127,6 +10279,12 @@ function _renderCalInterno(){
         var _stG = _calStraordGiorno(ds);
         if(_stG.min > 0){
           h += '<div class="cal-straord" title="Straordinario registrato"><span class="cal-straord-ico">⚡</span>' + _minLabel(_stG.min) + '</div>';
+        }
+        /* §47 — micro-indicatore permesso orario */
+        var _poG = _permessiOrarioGiorno(ds);
+        if(_poG.length){
+          var _poMin = _poG.reduce(function(a, v){ return a + (Number(v.min) || 0); }, 0);
+          h += '<div class="cal-perm" title="Permesso orario"><span class="cal-straord-ico">⏱️</span>' + _minLabel(_poMin) + '</div>';
         }
       }
     } catch(e){}
@@ -11054,6 +11212,7 @@ function renderSalvadanaio() {
     + '<div style="font-size:11px;color:var(--txt2);margin-bottom:10px">= ' + s.giorniDisponibili + ' '
     +   (s.giorniDisponibili === 1 ? 'giorno' : 'giorni') + ' di licenza &middot; 1 giorno = ' + s.oreGiorno + 'h</div>'
     + '<button class="btn btn-p btn-sm" ' + btnAttr + ' onclick="apriCreaGiornoRecupero()">🔄 Crea giorno "Recupero ore"</button>'
+    + '<button class="btn btn-g btn-sm" style="width:100%;margin-top:8px" onclick="apriPermessoOrario()">⏱️ Usa permesso orario</button>'
     + (puoCreare ? '' : '<div style="font-size:10.5px;color:var(--txt2);margin-top:6px">Servono ' + _minLabel(s.oreGiorno * 60) + ' per un nuovo giorno &ldquo;Recupero ore&rdquo;.</div>')
     + warn
     + '<div style="display:flex;align-items:center;gap:8px;margin-top:10px">'
@@ -11157,6 +11316,175 @@ function riapriMeseSalvadanaio(mesePfx) {
     else toast('Mese riaperto', 'ok');
   });
 }
+/* ══ §47 · PERMESSI ORARI — scala ore/minuti parziali dal salvadanaio ═══
+   Non sostituiscono il turno: sono consumi (kind:'consumo') con flag
+   `permessoOrario`, quindi `_salvCalcola()` li detrae automaticamente. */
+
+function _permessiOrarioGiorno(ds){
+  try {
+    var iso = (_nfNormDataISO(ds) || '').slice(0, 10);
+    return (lsG('ct_straord', []) || []).filter(function(v){
+      return v && v.kind === 'consumo' && v.permessoOrario === true &&
+             (_nfNormDataISO(v.data) || '').slice(0, 10) === iso;
+    });
+  } catch(e){ return []; }
+}
+
+function apriPermessoOrario(ds){
+  var data = ds || (function(){
+    var n = new Date();
+    return n.getFullYear() + '-' + ('0'+(n.getMonth()+1)).slice(-2) + '-' + ('0'+n.getDate()).slice(-2);
+  })();
+  var dEl = document.getElementById('po-data'); if(dEl) dEl.value = data;
+  var lEl = document.getElementById('po-data-lbl');
+  if(lEl){ lEl.textContent = data.split('-').reverse().join('/'); lEl.style.color = 'var(--txt)'; }
+  var oEl = document.getElementById('po-ore'); if(oEl) oEl.value = '0';
+  var mEl = document.getElementById('po-min'); if(mEl) mEl.value = '0';
+  var nEl = document.getElementById('po-note'); if(nEl) nEl.value = '';
+  _poPreview();
+  openM('m-permesso-orario');
+}
+
+function _poMinuti(){
+  var o = parseInt((document.getElementById('po-ore')||{}).value || '0', 10);
+  var m = parseInt((document.getElementById('po-min')||{}).value || '0', 10);
+  if(isNaN(o) || o < 0) o = 0;
+  if(o > 8) o = 8;
+  if(isNaN(m) || m < 0) m = 0;
+  return o * 60 + m;
+}
+
+function _poPreview(){
+  var el = document.getElementById('po-preview');
+  if(!el) return;
+  var s = (typeof salvadanaioOre === 'function') ? salvadanaioOre() : { minDisponibili: 0 };
+  var richiesti = _poMinuti();
+  var dopo = (s.minDisponibili || 0) - richiesti;
+  var ok = richiesti > 0 && dopo >= 0;
+  el.innerHTML = '<div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.6px;color:var(--txt2)">Saldo salvadanaio</div>'
+    + '<div style="display:flex;align-items:baseline;gap:8px;margin-top:4px;flex-wrap:wrap">'
+    +   '<span style="font-size:16px;font-weight:800;color:var(--txt)">' + _minLabel(s.minDisponibili || 0) + '</span>'
+    +   '<span style="color:var(--txt2)">→</span>'
+    +   '<span style="font-size:16px;font-weight:900;color:' + (dopo < 0 ? 'var(--red)' : 'var(--teal)') + '">' + _minLabel(Math.max(0, dopo)) + '</span>'
+    +   (richiesti ? '<span style="font-size:11px;color:var(--txt2)">(-' + _minLabel(richiesti) + ')</span>' : '')
+    + '</div>'
+    + (richiesti > 0 && dopo < 0
+        ? '<div style="font-size:11px;color:var(--red);margin-top:4px">Ore insufficienti: disponibili ' + _minLabel(s.minDisponibili || 0) + '</div>'
+        : '');
+  el.classList.toggle('po-warn', richiesti > 0 && dopo < 0);
+  el.classList.toggle('po-ok', ok);
+}
+
+function salvaPermessoOrario(){
+  var ds = ((document.getElementById('po-data')||{}).value || '').trim();
+  var minuti = _poMinuti();
+  var note = String((document.getElementById('po-note')||{}).value || '').trim();
+  if(!ds){ toast('Seleziona la data del permesso', 'err'); return; }
+  if(minuti <= 0){ toast('Indica almeno 15 minuti da scalare', 'err'); return; }
+  var s = salvadanaioOre();
+  if((s.minDisponibili || 0) < minuti){
+    toast('Salvadanaio insufficiente: disponibili ' + _minLabel(s.minDisponibili || 0), 'err');
+    return;
+  }
+  var iso = (_nfNormDataISO(ds) || ds).slice(0, 10);
+  var tutti = lsG('ct_straord', []);
+  tutti.push({
+    id: 'p' + Date.now() + Math.floor(Math.random() * 1000),
+    kind: 'consumo', permessoOrario: true,
+    min: Math.round(minuti), mese: iso.slice(0, 7), data: iso,
+    note: note, creatoIl: new Date().toISOString()
+  });
+  _salvSalva(tutti);        // scrive + sincronizza su Firestore
+  _salvDopoModifica();      // ricalcola salvadanaio, straordinari, widget
+  if(typeof renderCal === 'function') renderCal();
+  closeM('m-permesso-orario');
+  try { haptic('success'); } catch(e){}
+  toast('Permesso orario di ' + _minLabel(minuti) + ' registrato', 'ok');
+}
+
+function eliminaPermessoOrario(id){
+  ctConfirm('Eliminare questo permesso orario?<br>Le ore tornano subito disponibili.',
+    { title:'Elimina permesso', ico:'⏱️', ok:'Elimina', danger:true }).then(function(ok){
+    if(!ok) return;
+    _salvConsumoRemove(id);
+    _salvDopoModifica();
+    if(typeof renderCal === 'function') renderCal();
+    toast('Permesso orario eliminato: ore ripristinate', 'ok');
+  });
+}
+
+/* ── §47 · Collegamenti rapidi delle nuove voci in Impostazioni ── */
+function apriStraordinariCompleto(){
+  try {
+    vaiBN('rep', 0);
+    setTimeout(function(){
+      try { switchRepTab('straord'); } catch(e){}
+      var box = document.getElementById('salv-disponibili');
+      if(box && box.scrollIntoView){ try { box.scrollIntoView({ behavior:'smooth', block:'center' }); } catch(e){} }
+    }, 80);
+  } catch(e){}
+}
+function apriFerieLicenze(){
+  try {
+    vaiBN('imp', 99);
+    setTimeout(function(){
+      try { toggleImpSec('sec-ferie', 'arr-ferie'); } catch(e){}
+      try { renderPermessiStudio(); } catch(e){}
+      var sec = document.getElementById('sec-ferie');
+      if(sec && sec.scrollIntoView){ try { sec.scrollIntoView({ behavior:'smooth', block:'center' }); } catch(e){} }
+    }, 90);
+  } catch(e){}
+}
+
+/* ── §47 · Changelog in Impostazioni: SOLO l'ultima release ── */
+function renderChangelogImp(){
+  var el = document.getElementById('changelog-imp-list');
+  if(!el) return;
+  var ch = (typeof CT_CHANGELOG === 'object' && CT_CHANGELOG) ? CT_CHANGELOG : null;
+  if(!ch || !ch.items || !ch.items.length){ el.innerHTML = ''; return; }
+  el.innerHTML = '<div style="font-weight:800;color:var(--gold);margin-bottom:6px;font-size:13px">'
+      + 'v' + ctEsc(String(ch.version || CT_APP_VERSION)) + ' — ' + ctEsc(String(ch.date || '')) + '</div>'
+    + '<div style="padding-left:10px;border-left:2px solid var(--gold);line-height:1.55">'
+    + ch.items.map(function(it){
+        return '<div style="margin-bottom:6px">' + (it.icon ? it.icon + ' ' : '')
+          + '<strong>' + ctEsc(String(it.title || '')) + '</strong>'
+          + (it.desc ? ' — ' + ctEsc(String(it.desc || '')) : '') + '</div>';
+      }).join('')
+    + '</div>';
+}
+
+/* ── §47 · Anticipo notifiche turno: SEMPRE la scelta dell'utente ── */
+function _nfAnticipoMin(){
+  var raw = null;
+  try { raw = lsG('ct_notif_pre', null); } catch(e){ raw = null; }
+  var v = parseInt(raw, 10);
+  if(isNaN(v) || v < 0){
+    var me = lsG('ct_me', null);
+    v = me ? parseInt(me.notif_pre, 10) : NaN;
+  }
+  if(isNaN(v) || v < 0) v = 60;      // unico fallback (nessun 120 hardcoded)
+  if(v > 2880) v = 2880;             // tetto 48h
+  return v;
+}
+/* Azzera il dedupe dei turni futuri (dopo un cambio di anticipo). */
+function _nfNotifPurgeTurniFuturi(){
+  try {
+    var m = _nfSentMap(), now = Date.now(), chg = false;
+    var mine = {};
+    _turniMieiUnici(lsG('ct_t', []), lsG('ct_me', null) || {}).forEach(function(t){ mine[_nfTagTurno(t)] = t; });
+    Object.keys(m).forEach(function(tag){
+      if(tag.indexOf('ct-turno-') !== 0) return;
+      var t = mine[tag];
+      if(!t) return;
+      var d = new Date(String(t.data).replace(/-/g, '/'));
+      if(!isNaN(d.getTime()) && d.getTime() > now){ delete m[tag]; chg = true; }
+    });
+    if(chg) _nfSentSave(m);
+    try { _nfIdbClear('sent'); } catch(e){}
+    return chg;
+  } catch(e){ return false; }
+}
+
 
 
 
@@ -11493,14 +11821,30 @@ function renderWidgetSaldi(){
     var me = lsG('ct_me', null);
     var pid = me ? (me.id != null && me.id !== '' ? me.id : (me.uid || '')) : '';
     if(!pid){ try { pid = localStorage.getItem('ct_my_pid') || ''; } catch(e){} }
-    var tot = 0, ok = false;
+    var tot = 0, ok = false, summ = null;
     try {
-      if(pid && typeof getFeriePool === 'function'){
+      if(typeof getFerieSummary === 'function'){
+        summ = getFerieSummary(pid || '');
+        tot = summ.residueAttuali;      // §48 — residui ad oggi (scala da soli)
+        ok = true;
+      } else if(pid && typeof getFeriePool === 'function'){
         tot = (getFeriePool(pid) || []).reduce(function(a, x){ return a + (Number(x.giorni) || 0); }, 0);
         ok = true;
       }
     } catch(e){}
     if(elF) elF.textContent = ok ? (tot + ' gg') : '—';
+    /* §48 — promemoria dei giorni già programmati in calendario */
+    var sub = document.getElementById('wsaldi-ferie-sub');
+    if(sub){
+      if(ok && summ && summ.programmate > 0){
+        sub.style.display = '';
+        sub.textContent = '📅 ' + summ.programmate + (summ.programmate === 1 ? ' gg programmato' : ' gg programmati')
+          + ' (' + summ.libereReali + ' liberi)';
+      } else {
+        sub.style.display = 'none';
+        sub.textContent = '';
+      }
+    }
     var s = { monte: 0, usati: 0, rimanenti: 0 };
     try {
       if(typeof getPermessoStudioSummary === 'function') s = getPermessoStudioSummary(new Date().getFullYear());
@@ -14921,6 +15265,12 @@ document.addEventListener('DOMContentLoaded', function(){
   try { if(typeof _nfNotifQueueStart === 'function') _nfNotifQueueStart(); } catch(e){}
   try { if(typeof _nfNotifSyncFromIdb === 'function') _nfNotifSyncFromIdb(); } catch(e){}
   try { if(typeof _nfTabDaHash === 'function') setTimeout(_nfTabDaHash, 900); } catch(e){}
+  /* §47 — changelog in Impostazioni: solo l'ultima release */
+  try { if(typeof renderChangelogImp === 'function') renderChangelogImp(); } catch(e){}
+  /* §48 — ferie/licenze: ri-base una-tantum del monte e saldo dinamico */
+  try { if(typeof _ferieRebaseV1 === 'function') _ferieRebaseV1(); } catch(e){}
+  try { if(typeof renderFeriePool === 'function') renderFeriePool(); } catch(e){}
+  try { if(typeof renderWidgetSaldi === 'function') renderWidgetSaldi(); } catch(e){}
 });
 
 // ---- GUIDA INTERATTIVA ----

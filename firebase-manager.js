@@ -814,7 +814,14 @@ window.FirebaseModule = {
         if(prof.ct_recuperi) lsS('ct_recuperi', prof.ct_recuperi);
         if(prof.ct_fest_sopp) lsS('ct_fest_sopp', prof.ct_fest_sopp);
         if(prof.notif_prefs) lsS('ct_notif_prefs', prof.notif_prefs);
-        if(prof.notif_pre !== undefined) lsS('ct_notif_pre', prof.notif_pre);
+        /* §47 — l'anticipo scelto sul dispositivo NON viene sovrascritto dal
+           cloud: un valore vecchio in Firestore riportava l'anticipo a 2h. */
+        if(prof.notif_pre !== undefined){
+          var _curPre = null;
+          try { _curPre = localStorage.getItem('ct_notif_pre'); } catch(e){}
+          var _curNum = parseInt(_curPre, 10);
+          if(_curPre === null || isNaN(_curNum) || _curNum < 0) lsS('ct_notif_pre', prof.notif_pre);
+        }
       }
 
       await this.syncUsers();

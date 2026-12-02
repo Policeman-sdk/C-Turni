@@ -1328,3 +1328,45 @@ Nel SW: `notificationclick` legge `data.url` (default `./index.html`), ricava la
 
 **Verifica** — `fix46probe` **9/9 PASS** su **HTTP locale** (IndexedDB non disponibile su `file://`): `N_tags` (formato esatto dei 3 tag), `N_registry` (12 h, prune 7 giorni, dopo mark = seen), `N_migra` (array → mappa), `N_show` (secondo invio con stesso tag **bloccato**), `N_queue` (**3 job reali in IDB** con i tag attesi e `fireAt` futuro), `N_verify` (senza Firebase → dati locali in 0 ms), `N_hash` (`#ag` → `#pag-ag.on`), `N_changelog` (3 voci, versione allineata), `E_err` (0 errori JS). Regressioni: `fix45` 10/10 · `fix44` 10/10 · `fix43` 13/13 · `fix42` 11/11 · `fix41` 9/9 · `fix40` 11/11 · `fix39` 12/12 · `npm test` verde · `node --check` OK su `app.js`, `firebase-messaging-sw.js` e `scripts/sendPush.js` · graffe CSS 2267/2267.
 Cache: `style.css?v=5.10.0`, `app.js?v=5.10.0`, `firebase-manager.js?v=5.10.0`, `CACHE_NAME='c-turni-v5.10.0'`.
+
+## §47 — Permessi orari, fix anticipo notifiche, menu Ore/Ferie in Impostazioni (v5.11.0)
+
+**1 · Permessi orari (scala ore/minuti dal salvadanaio).**
+Nuovo modale `#m-permesso-orario` (iOS 27): data precompilata (`apriDatePicker`), **Ore 0–8** + **Minuti 0/15/30/45**, note facoltative e **anteprima live del saldo** (`#po-preview`: `2h 00m → 0h 30m (-1h 30m)`, rossa se insufficiente).
+Si apre da due punti: pulsante **«⏱️ Usa permesso orario»** nel cruscotto del Salvadanaio (sotto «Crea giorno Recupero ore») e pillola **«⏱️ Permesso»** nell'header del Dettaglio Giorno, mostrata solo se quel giorno l'utente ha un turno **lavorativo** (`_turnoLavorativo(mio)`).
+`salvaPermessoOrario()` verifica `salvadanaioOre().minDisponibili >= minuti`, poi scrive in `ct_straord` un record `{kind:'consumo', permessoOrario:true, min, data, mese, note}` con `_salvSalva()` (⇒ sync Firestore) e `_salvDopoModifica()`. Poiché `_salvCalcola()` somma **tutti** i `kind:'consumo'`, la detrazione è automatica e **reversibile**: `eliminaPermessoOrario(id)` → `_salvConsumoRemove()` → ore subito di nuovo disponibili.
+Visualizzazione: card **«⏱️ Permesso orario»** nel Dettaglio Giorno con pillola `-1h 30m`, nota `ctEsc` e 🗑; micro-badge `⏱️ 1h 30m` nella cella del calendario.
+
+**2 · Fix anticipo notifiche (2h invece delle 6h impostate).**
+Causa reale: `firebase-manager.js` all'idratazione del profilo faceva `lsS('ct_notif_pre', prof.notif_pre)`, **sovrascrivendo** la scelta locale con un valore vecchio presente in Firestore. Ora il cloud viene applicato **solo se il dispositivo non ha un valore valido** (local-first). Introdotta `_nfAnticipoMin()` (unico lettore: `ct_notif_pre` → `me.notif_pre` → default 60, tetto 48h, **nessun 120 hardcoded**) usata da `_nfNotifQueueRebuild`, `controllaNotifiche`, `schedulaPreTurniFirebase` e `aggNotifStatus`. `setNotifPre()` ora **azzera il dedupe dei turni futuri** (`_nfNotifPurgeTurniFuturi`), rigenera subito la coda in IndexedDB con i nuovi `fireAt` e conferma con toast («Notifica turno impostata a 6 ore prima»).
+
+**3 · Menu «Ore, Ferie & Licenze» in Impostazioni.**
+Nuova isola in cima a Impostazioni (subito dopo il profilo) con due voci separate: **Straordinari & Salvadanaio** (`apriStraordinariCompleto()` → Report ▸ tab Straordinari con scroll al salvadanaio) e **Ferie, Licenze & Permessi Studio (150h)** (`apriFerieLicenze()` → apre `#sec-ferie` + `renderPermessiStudio()`). I collegamenti rapidi dalla Dashboard (widget Straordinari, `#wstr-salv-val`, widget Saldi) restano invariati.
+
+**4 · Changelog solo ultima release.**
+Rimosso dal DOM l'elenco storico in Impostazioni (63 righe: v5.0 → v3.5): `#sec-changelog` ora contiene solo `#changelog-imp-list`, riempito da `renderChangelogImp()` **esclusivamente** con `CT_CHANGELOG` (versione corrente). Il popup `#m-whats-new` usa già la stessa sorgente.
+
+**Verifica** — `fix47probe` su HTTP locale: **10/10 PASS** (`P_saldo` 120 min, `P_crea` 90 min → saldo 30 con anteprima `2h 00m → 0h 30m`, `P_insuff` bloccato senza nuovo record, `P_dettaglio` pillola+cella+pillola header, `P_esc` nota sanificata, `P_rev` ritorno a 120 min, `A_queue` diff = **360 min esatti** con `ct_notif_pre=360`, `A_fallback` 720 dal profilo, `S_menu` entrambe le voci navigano, `C_changelog` solo v5.11.0, `E_err` 0 errori).
+Nuovo test **`scripts/test-notif-anticipo.mjs`** (aggiunto a `npm test`): 360→360, profilo→720, assente→60, corrotto/negativo→60, clamp 2880, 0 rispettato, **nessun 120 hardcoded**.
+`npm test` verde (smoke + Excel + anticipo) · `node --check` OK su `app.js`, `firebase-messaging-sw.js`, `firebase-manager.js` · graffe CSS **2274/2274**.
+⚠️ *Nota di ambiente*: a fine sessione il Chrome headless ha smesso di produrre dump DOM (fallisce anche su `about:blank`), quindi le regressioni `fix39`–`fix46` non hanno potuto essere rieseguite dopo l'ultima modifica; erano tutte verdi nella tornata precedente e le uniche differenze introdotte riguardano elementi nuovi (pillola Permesso, isola Impostazioni) con `fix44` aggiornato di conseguenza.
+
+## §48 — Ferie/Licenze automatiche (F/L) e promemoria giorni programmati (v5.12.0)
+
+**1 · Riconoscimento canonico.** Nuovo `_isFerieLicenzaTurno(t)`: `true` se `tipo === 'ferie'` **oppure** sigla `F`/`L` (case-insensitive, trim), **mai** per i giorni `RECUPERO ORE` (che consumano il salvadanaio). Prima si guardava **solo** `t.tipo`, quindi un turno inserito con sigla `F` (manuale/Excel) non veniva contato.
+
+**2 · Calcolo dinamico (nessuno scalo distruttivo).** Il pool (`getFeriePool`) torna a rappresentare il **monte base**: i giorni si ricavano sempre dai turni, rispetto a `_oggi()`:
+- `godute` = turni F/L con `dataISO <= oggi`, `programmate` = con `dataISO > oggi`;
+- `residueAttuali = max(0, monte − godute)` → **cala da solo** al passare dei giorni;
+- `libereReali = max(0, residueAttuali − programmate)` → giorni non ancora impegnati.
+Esposti da **`getFerieSummary(pid)`** (`monteTotale, godute, programmate, residueAttuali, libereReali, prossimaProgrammata`), usato da widget Saldi, Impostazioni e validazioni.
+`_consumaLicenzaTurno()` ora **verifica soltanto** la disponibilità (futuro → `libereReali`, passato → `residueAttuali`) senza scrivere nel pool né annotare `licenzaAnnoConsumata`; `_restituisciLicenzaTurno()` è un no-op. Risultato: eliminare o spostare un turno F/L **riallinea subito** i numeri, senza doppi scali.
+**Compatibilità dati**: la migrazione una-tantum `_ferieRebaseV1()` (flag `ct_ferie_rebase_v1`) ri-aggiunge al pool i giorni che il vecchio modello aveva già sottratto (contati da `licenzaAnnoConsumata` per anno/pid), riportandolo al monte base; è idempotente e non tocca i turni.
+
+**3 · Visualizzazione.** Dashboard ▸ widget **Saldi**: numero grande = `residueAttuali` e, se ci sono giorni futuri, la micro-riga **`📅 4 gg programmati (18 liberi)`** (`#wsaldi-ferie-sub`). Impostazioni ▸ *Ferie & Licenze*: nuovo riepilogo **`#ferie-summary`** con *Residui ad oggi*, *Già programmati in calendario* (+ prossima data e badge), *Ancora liberi da programmare*, più nota «Monte totale N gg · godute N gg»; la vecchia etichetta «Totale disponibile» diventa «🎯 Monte ferie totale» per non confondere monte e residuo.
+**Aggiornamento**: `renderFeriePool()` + `renderWidgetSaldi()` sono richiamati al boot (con `_ferieRebaseV1`), su `change:ct_t`, su `sync:complete` e dopo ogni salvataggio del pool.
+
+**Verifica** — nuovo test **`scripts/test-ferie-dinamiche.mjs`** (in `npm test`), esegue le funzioni reali in `vm` con stub di storage/data: 7 casi di riconoscimento (F/L/ferie sì; recupero-ore, M, null no), riepilogo 30 gg con 2 godute + 1 programmata (28 residue / 27 libere / prossima 05-12), **avanzamento del tempo** (giorno programmato → goduto: residue 27, libere 27), eliminazione del futuro (libere di nuovo 28), **pool non decrementato** all'inserimento, blocco quando `libereReali = 0`, ri-base 28→30 con 1 goduta + 1 programmata (29/28) e idempotenza.
+`npm test` verde (smoke + Excel + anticipo + ferie) · `node --check` OK su `app.js` e `firebase-messaging-sw.js` · graffe CSS **2282/2282**.
+Cache: `style.css?v=5.12.0`, `app.js?v=5.12.0`, `firebase-manager.js?v=5.12.0`, `CACHE_NAME='c-turni-v5.12.0'`.
+⚠️ *Ambiente*: il Chrome headless di questa sessione non produce più dump DOM (fallisce anche su `data:` URI), quindi la verifica è affidata ai test Node + controlli statici; le sonde `fix39`–`fix47` erano verdi alla tornata precedente e le modifiche §48 non toccano calendario/modali/notifiche.

@@ -4,14 +4,14 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no,viewport-fit=cover,interactive-widget=resizes-content">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>C-TURNI v5.10.0</title>
+<title>C-TURNI v5.12.0</title>
 <link rel="manifest" href="manifest.json">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="C-Turni">
 <meta name="theme-color" content="#0d1b2a" id="theme-color-meta">
 <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%230d1b2a'/%3E%3Cpolygon points='50,12 56,32 76,32 60,44 66,64 50,52 34,64 40,44 24,32 44,32' fill='%23c8a84b'/%3E%3Ctext x='50' y='88' text-anchor='middle' font-size='28' font-weight='900' font-family='Arial,sans-serif' fill='%23ffffff' letter-spacing='2'%3ECT%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=5.10.0">
+<link rel="stylesheet" href="style.css?v=5.12.0">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 </head>
 <body>
@@ -619,6 +619,7 @@
               <div class="wsaldi-num" id="wsaldi-ferie">—</div>
               <div class="wsaldi-lbl">giorni ferie</div>
             </div>
+            <div id="wsaldi-ferie-sub" class="wsaldi-sub" style="display:none"></div>
             <div class="wsaldi-row" style="margin-top:8px">
               <div class="wsaldi-num" id="wsaldi-studio">—</div>
               <div class="wsaldi-lbl">ore studio (150h)</div>
@@ -1052,6 +1053,22 @@
 
         </div><!-- /isola profilo -->
 
+<!-- ═══ ISOLA 1b: ORE, FERIE & LICENZE ═══ -->
+<div class="m3-list-group-title">⏱️ Ore, Ferie &amp; Licenze</div>
+<div class="m3-list-group">
+  <div class="m3-row tap" onclick="apriStraordinariCompleto()">
+    <div class="m3-row-ico" style="background:rgba(0,137,123,.14)">⏱️</div>
+    <div class="m3-row-body"><div class="m3-row-title">Straordinari &amp; Salvadanaio</div><div class="m3-row-sub">Inserimento ore, chiusura mesi, giorni Recupero e Permessi orari</div></div>
+    <div class="m3-row-right">›</div>
+  </div>
+  <div class="m3-row tap" onclick="apriFerieLicenze()" style="border-top:1px solid var(--border)">
+    <div class="m3-row-ico" style="background:rgba(0,188,212,.14)">🏖️</div>
+    <div class="m3-row-body"><div class="m3-row-title">Ferie, Licenze &amp; Permessi Studio (150h)</div><div class="m3-row-sub">Pool ferie/licenze per anno e monte ore studio</div></div>
+    <div class="m3-row-right">›</div>
+  </div>
+</div>
+
+
         <!-- ═══ ISOLA 2: ASPETTO ═══ -->
         <div class="m3-list-group-title">🎨 Aspetto</div>
         <div class="m3-list-group">
@@ -1351,9 +1368,10 @@
               <div style="padding:8px 0;background:rgba(41,121,255,.06);border-radius:10px;padding:10px 12px;margin-bottom:12px;font-size:11px;color:var(--txt2);line-height:1.6">
                 ⓘ Le licenze scalano <strong>solo</strong> con turno <strong>Ferie/Licenza</strong>. Si usano prima gli anni più vecchi <em>(FIFO)</em>.
               </div>
+              <div id="ferie-summary" class="ferie-summary"></div>
               <div id="ferie-pool-list" style="margin-bottom:10px"></div>
               <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 14px;background:var(--bg2);border-radius:11px;margin-bottom:12px">
-                <div style="font-size:12px;font-weight:700;color:var(--txt2)">📅 Totale disponibile</div>
+                <div style="font-size:12px;font-weight:700;color:var(--txt2)">🎯 Monte ferie totale</div>
                 <div style="font-size:22px;font-weight:900;color:var(--teal)" id="ferie-totale">0 gg</div>
               </div>
               <button onclick="apriAggiungiAnno()" style="width:100%;padding:12px;border-radius:11px;background:var(--blue);color:#fff;border:none;font-size:14px;font-weight:700;cursor:pointer;appearance:none;-webkit-appearance:none;margin-bottom:8px">+ Aggiungi anno</button>
@@ -1455,78 +1473,15 @@
             <div class="m3-row-body"><div class="m3-row-title">Report &amp; Statistiche</div><div class="m3-row-sub">Analisi turni e ore lavorate</div></div>
             <div class="m3-row-right">›</div>
           </div>
-          <div class="m3-row tap" onclick="toggleImpSec('sec-changelog','arr-cl')">
+          <div class="m3-row tap" onclick="toggleImpSec('sec-changelog','arr-cl');renderChangelogImp()">
             <div class="m3-row-ico" style="background:rgba(100,100,255,.12)">📝</div>
             <div class="m3-row-body"><div class="m3-row-title">Changelog</div><div class="m3-row-sub">Novit&agrave; per versione</div></div>
             <div class="m3-row-right" id="arr-cl">›</div>
           </div>
           <div id="sec-changelog" class="imp-sub">
-            <div style="padding:14px;border-top:1px solid var(--border);font-size:12px;color:var(--txt2)">
-
-              <!-- v5.0 beta -->
-              <div style="font-weight:800;color:var(--gold);margin-bottom:6px;font-size:13px">v5.0 beta — Ottobre 2026 🆕</div>
-              <div style="padding-left:10px;border-left:2px solid var(--gold);margin-bottom:14px;line-height:1.7">
-                <div>💎 <strong>Design System Fluid Bento Tech</strong> — Completa reingegnerizzazione dell'interfaccia con bordi ultra-sottili da 1px, raggi tecnici compatti e superfici scure satinate.</div>
-                <div>🎨 <strong>Nuovi Sfondi Istituzionali Dinamici</strong> — 8 sfondi SVG dedicati con texture volumetriche, reticoli tattici e filigrane ufficiali ad alta definizione per tutti i temi scuri e chiari.</div>
-                <div>🗓️ <strong>Pop-up Giorno & Colleghi</strong> — Scheda giorno riorganizzata con suddivisione dei colleghi in servizio per fascia oraria (Mattina, Pomeriggio, Notte, Riposo) e spaziatura ottimizzata sopra la navbar.</div>
-                <div>📋 <strong>Agenda & Appuntamenti Rigenerati</strong> — Layout delle card eventi più spazioso, confortevole e con cifre numeriche tabulari.</div>
-                <div>🛡️ <strong>Tesserino Militare Integrato</strong> — Visualizzazione della tessera di riconoscimento in stile Bento Glass direttamente nella sezione profilo.</div>
-                <div>⚡ <strong>Zero Reflow & GPU Motion</strong> — Animazioni e transizioni ottimizzate per le massime prestazioni a 60 FPS senza impatto sulla batteria.</div>
-              </div>
-              <!-- v4.2 -->
-              <div style="font-weight:800;color:var(--gold);margin-bottom:6px;font-size:13px">v4.2 — Apr 2026 🆕</div>
-              <div style="padding-left:10px;border-left:2px solid var(--gold);margin-bottom:14px;line-height:1.7">
-                <div>🎖 <strong>Avatar PNG reali</strong> — Addio SVG: picker completamente ridisegnato con immagini PNG per Truppa, Ufficiali e Forestali (uomini e donne)</div>
-                <div>⭐ <strong>Picker avatar M3 Expressive</strong> — Chip bar con contatore, griglia 4 colonne, check overlay animato, transizione fluida tra categorie</div>
-                <div>🎖 <strong>Gradi come immagini</strong> — 19 PNG realistici per tutti i gradi, visibili nella dashboard affianco al nome e nel picker impostazioni</div>
-                <div>👤 <strong>Avatar in dashboard</strong> — Foto profilo 64px nella hero card, sincronizzata su Firebase tramite path relativo (niente base64)</div>
-                <div>⏳ <strong>Widget Straordinari</strong> — Sostituisce "Prossimo turno": mostra ore del giorno, totale mese, barra progresso. Pulsante + per aggiunta rapida</div>
-                <div>📊 <strong>Report — tab Straordinari</strong> — Sezione dedicata con selettore mese, cards per tipo, lista modificabile ed eliminabile voce per voce</div>
-                <div>💬 <strong>Fix condivisione WhatsApp</strong> — Rimossi orari hardcoded dai tipi turno, testo più pulito, nessun preset forzato</div>
-                <div>🆕 <strong>Carabiniere Runner</strong> — Minigioco ridisegnato: protagonista con cappello e giubbotto, coni stradali, auto civette, droni, skyline urbano in parallasse, "ARRESTATO!" e luci sirena</div>
-                <div>🌦 <strong>Meteo — icone SVG</strong> — Corretta visualizzazione nella Hero Card (prima mostrava 🗑️ di fallback)</div>
-                <div>✅ <strong>Fix bootloop</strong> — Rimosso il doppio hook su aggUI che causava un loop infinito renderDash → renderDashWidgetToggles</div>
-                <div>✅ <strong>Fix turni multi-device</strong> — Merge intelligente al login: i turni Firebase non sovrascrivono più quelli locali recenti</div>
-                <div>✅ <strong>Fix grado dashboard</strong> — Immagine grado ora affianco al nome, senza label testo ridondante, allineamento verticale corretto</div>
-              </div>
-
-              <!-- v4.1 -->
-              <div style="font-weight:800;color:var(--blue);margin-bottom:6px;font-size:13px">v4.1 — Apr 2026</div>
-              <div style="padding-left:10px;border-left:2px solid var(--blue);margin-bottom:14px;line-height:1.7">
-                <div>🌟 <strong>M3 Expressive Solid</strong> — Superfici solide, niente glassmorphism, ambient glow radiale per ogni tipo di turno</div>
-                <div>👤 <strong>Hero Card ridisegnata</strong> — Saluto personale con foto profilo, sigla turno gigante, Active Ring temporale, meteo integrato</div>
-                <div>👥 <strong>Widget Squadra + Turni</strong> — Avatar grandi con pulse live, tabella turni del giorno fusa in un unico widget</div>
-                <div>📅 <strong>Widget Turni Settimana</strong> — Griglia 7 giorni con chip colorati per tipo turno</div>
-                <div>📊 <strong>Ridimensionamento widget</strong> — Ogni widget è ridimensionabile S/M/L dal pannello Organizza</div>
-                <div>🌥 <strong>Meteo in Hero Card</strong> — Temperatura, città e dettagli meteo direttamente nella card principale</div>
-                <div>📷 <strong>Foto profilo riscritta</strong> — Flusso semplificato: selezione → crop automatico → upload Firebase Storage</div>
-                <div>🔄 <strong>Trasferimento reparto</strong> — Spostato in Opzioni Avanzate per evitare click accidentali</div>
-                <div>🏗 <strong>Tesserino ATE</strong> — Spostato in Impostazioni &gt; Profilo</div>
-                <div>✅ <strong>Fix sincronizzazione turni</strong> — Listener Firebase riavviato correttamente dopo trasferimento reparto</div>
-                <div>✅ <strong>Fix profilo reparto</strong> — Auto-ripristino profilo se eliminato accidentalmente da Firestore</div>
-                <div>✅ <strong>Fix duplicati picker</strong> — Nessun profilo duplicato all'apertura del selettore persona</div>
-              </div>
-
-              <!-- v4.0 -->
-              <div style="font-weight:800;color:var(--teal);margin-bottom:6px;font-size:13px">v4.0 — Material 3 Expressive</div>
-              <div style="padding-left:10px;border-left:2px solid var(--teal);margin-bottom:14px;line-height:1.7">
-                <div>🌟 Design M3 Expressive, navbar pillola, FAB squircle, 9 temi</div>
-                <div>📋 Agenda dedicata, calendario pulito, Dino Game, turni personalizzati</div>
-                <div>👑 Multi-Vice Comandante, sicurezza Firestore, notifiche push FCM</div>
-              </div>
-
-              <!-- v3.5.1 -->
-              <div style="font-weight:800;color:var(--txt);margin-bottom:4px">v3.5.1 — Mar 2026</div>
-              <div style="padding-left:10px;border-left:2px solid var(--border2);margin-bottom:10px;line-height:1.6">
-                Rinvia to-do, recupero festivo manuale, notifiche push multi-device, fix foto profilo.
-              </div>
-
-              <!-- v3.5.0 -->
-              <div style="font-weight:800;color:var(--txt);margin-bottom:4px">v3.5.0 — Feb 2026</div>
-              <div style="padding-left:10px;border-left:2px solid var(--border2);margin-bottom:10px;line-height:1.6">
-                Notifiche push FCM, skeleton loaders, swipe sui To-Do, FAB multiplo, tema Auto.
-              </div>
-
+          <div style="padding:14px;border-top:1px solid var(--border);font-size:12px;color:var(--txt2)">
+            <div id="changelog-imp-list"></div>
+          </div>
             </div>
           </div>
           <div class="m3-row tap" onclick="toggleImpSec('sec-guida','arr-guida')">
@@ -1552,7 +1507,7 @@
           </div>
           <div class="m3-row tap" onclick="apriWhatsNew()">
             <div class="m3-row-ico" style="background:rgba(41,121,255,.12)">🛠</div>
-            <div class="m3-row-body"><div class="m3-row-title">Versione</div><div class="m3-row-sub" id="imp-ver-sub">C-TURNI v5.10.0 — Emanuele Di Leo</div></div>
+            <div class="m3-row-body"><div class="m3-row-title">Versione</div><div class="m3-row-sub" id="imp-ver-sub">C-TURNI v5.12.0 — Emanuele Di Leo</div></div>
             <div class="m3-row-right">›</div>
           </div>
           <div class="m3-row tap" onclick="_nfControllaAggiornamenti()" style="border-top:1px solid var(--border)">
@@ -2571,12 +2526,61 @@ Seleziona i fogli Excel che vuoi importare. I fogli non selezionati verranno ign
   </div>
 </div>
 
+<!-- §47 · PERMESSO ORARIO — scala ore/minuti parziali dal salvadanaio -->
+<div id="m-permesso-orario" class="modal">
+  <div class="mbox" style="max-width:420px">
+    <div class="mhan"></div>
+    <div class="mhd"><div class="mtit">⏱️ Permesso orario</div><button class="mcl" onclick="closeM('m-permesso-orario')">✕</button></div>
+    <div class="mbod"><div style="display:grid;gap:14px">
+      <div class="fg" style="margin-bottom:0">
+        <label>Data</label>
+        <button class="fc" id="po-data-btn" style="text-align:left;display:flex;justify-content:space-between;align-items:center;cursor:pointer" onclick="apriDatePicker('po-data','po-data-lbl')">
+          <span id="po-data-lbl" style="font-weight:600;color:var(--txt2)">Seleziona...</span>
+          <span style="font-size:14px">📅</span>
+        </button>
+        <input type="hidden" id="po-data" value="">
+      </div>
+
+      <div class="fg" style="margin-bottom:0">
+        <label>Durata da scalare</label>
+        <div class="g2">
+          <div class="fg" style="margin-bottom:0">
+            <label>Ore</label>
+            <input type="number" class="fc" id="po-ore" min="0" max="8" step="1" value="0" oninput="_poPreview()">
+          </div>
+          <div class="fg" style="margin-bottom:0">
+            <label>Minuti</label>
+            <select class="fc" id="po-min" onchange="_poPreview()">
+              <option value="0">00</option>
+              <option value="15">15</option>
+              <option value="30">30</option>
+              <option value="45">45</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="fg" style="margin-bottom:0">
+        <label>Note (facoltative)</label>
+        <input type="text" class="fc" id="po-note" placeholder="Es. Uscita anticipata alle 11:30" autocomplete="off">
+      </div>
+
+      <div id="po-preview" class="po-preview"></div>
+    </div></div>
+    <div class="mfoo">
+      <button class="btn btn-g btn-sm" onclick="closeM('m-permesso-orario')">Annulla</button>
+      <button class="btn btn-p btn-sm" onclick="salvaPermessoOrario()" style="width:auto">Scala dal salvadanaio</button>
+    </div>
+  </div>
+</div>
+
+
 <!-- §41 · MODAL "NOVITÀ & FIX" — stile Apple "What's New" iOS 27 -->
 <div id="m-whats-new" class="modal">
   <div class="mbox wn-box">
     <div class="mhan"></div>
     <div class="wn-head">
-      <div class="wn-ver-pill" id="wn-ver">v5.10.0</div>
+      <div class="wn-ver-pill" id="wn-ver">v5.12.0</div>
       <div class="wn-title" id="wn-title">Novità in C-Turni</div>
       <div class="wn-date" id="wn-date">Novembre 2026</div>
     </div>
@@ -2604,7 +2608,7 @@ Seleziona i fogli Excel che vuoi importare. I fogli non selezionati verranno ign
     <!-- Motto -->
     <div id="egg-motto" style="text-align:center;font-size:11px;color:rgba(255,255,255,.6);font-style:italic;padding:0 20px 10px">«Nei Secoli Fedele»</div>
     <!-- Versione -->
-    <div style="text-align:center;font-size:10px;color:rgba(212,175,55,.7);padding-bottom:14px;letter-spacing:2px">C-TURNI v5.10.0</div>
+    <div style="text-align:center;font-size:10px;color:rgba(212,175,55,.7);padding-bottom:14px;letter-spacing:2px">C-TURNI v5.11.0</div>
     <div class="mfoo" style="background:rgba(0,0,0,.3);border-top:1px solid rgba(212,175,55,.2)">
       <button class="btn btn-g btn-sm" onclick="closeM('m-egg');document.body.style.overflow=''" style="width:100%">✕ Chiudi</button>
     </div>
@@ -2805,8 +2809,8 @@ function chiudiSheetGiorno() {
 <script src="db.js?v=1.0.0"></script>
 <script src="state.js?v=1.0.0"></script>
 <script src="Game/carabiniere-runner.js?v=2.0.0"></script>
-<script src="app.js?v=5.10.0"></script>
-<script type="module" src="firebase-manager.js?v=5.10.0"></script>
+<script src="app.js?v=5.12.0"></script>
+<script type="module" src="firebase-manager.js?v=5.12.0"></script>
 
 <!-- MODAL CONFIRM CUSTOM -->
 <div id="m-confirm" class="modal" style="z-index:99999">
