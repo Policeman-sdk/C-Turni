@@ -2,14 +2,16 @@
 // §41 · VERSIONE APP + CHANGELOG — unico punto da aggiornare a ogni rilascio.
 // Deve restare allineato a: `?v=` in index.html e CACHE_NAME nel SW.
 // ══════════════════════════════════════════════════════════════════════
-var CT_APP_VERSION = '5.13.3';
+var CT_APP_VERSION = '5.13.4';
 var CT_CHANGELOG = {
   version: CT_APP_VERSION,
   date: 'Novembre 2026',
   title: 'Novità in C-Turni',
   items: [
-    { icon: '🧹', badge: 'Fix', title: 'Report & Statistiche ripulito',
-      desc: 'Rimosso il vecchio tab vuoto *Straordinari*: ora si apre dalla sua schermata dedicata in Impostazioni ▸ Ore, Ferie & Licenze.' }
+    { icon: '👑', badge: 'Fix', title: 'Primo utente di reparto',
+      desc: 'Chi fonda un nuovo reparto diventa subito comandante approvato e crea il comando; i successivi entrano come addetti.' },
+    { icon: '🎖️', badge: 'Fix', title: 'Grado accanto alla foto',
+      desc: 'In Dashboard il grado è più grande e affiancato all\'avatar, mentre la pillola del reparto resta pulita.' }
   ]
 };
 
@@ -4566,6 +4568,9 @@ function aggiornaHeroCard(){
     }
     var rep = document.getElementById('hero-reparto-badge');
     if(rep){ var rp = String((me && me.reparto) || '').replace(/_/g,' '); rep.textContent = rp ? rp.toUpperCase() : ''; }
+    /* §53 — pillola reparto separata dal grado (visibile solo se c'è testo) */
+    var repPill = document.getElementById('hero-reparto-pill');
+    if(repPill) repPill.style.display = (rep && rep.textContent) ? '' : 'none';
     /* §42 — badge Caserma / Collega per i turni consorziati */
     var cons = document.getElementById('hero-cons-badge');
     if(cons){
@@ -7138,6 +7143,55 @@ function _getGradeImgSrc(gradoKey) {
 }
 
 // Aggiorna il badge grado nella home
+/* §53 — Self-heal: utenti rimasti "pending" perché primi del loro reparto.
+   Se il documento /reparti/{id} non esiste, l'utente fonda il comando e viene
+   approvato subito; se invece il comando esiste ma manca il documento reparto
+   (reparti storici), lo si crea (backfill) così i prossimi iscritti restano
+   correttamente in attesa. */
+var _nfPrimoComandoCheck = false;
+async function _nfSelfHealPrimoComando(){
+  if(_nfPrimoComandoCheck) return;
+  _nfPrimoComandoCheck = true;
+  try {
+    var me = lsG('ct_me', null);
+    if(!me || !me.uid || !me.reparto) return;
+    var rep = String(me.reparto).toLowerCase().replace(/\s+/g, '_');
+    if(rep.indexOf('privato_') === 0) return;          // nessun comando nei privati
+    if(me.ruolo === 'superadmin') return;
+    if(!window.FirebaseModule || typeof window.FirebaseModule.repartoExists !== 'function') return;
+
+    var ex = await window.FirebaseModule.repartoExists(rep);
+    if(ex === null) return;                            // offline: riprova al prossimo avvio
+
+    if(ex === true){
+      /* reparto esistente: backfill del documento solo se un ruolo di comando
+         è approvato ma il documento manca (non dovrebbe accadere) */
+      if(me.stato === 'approved' && (me.ruolo === 'comandante' || me.ruolo === 'vice')
+         && typeof window.FirebaseModule.ensureRepartoDoc === 'function'){
+        await window.FirebaseModule.ensureRepartoDoc(rep, me.uid, rep.replace(/_/g, ' '), me.tipo || '');
+      }
+      return;
+    }
+
+    /* ex === false → reparto senza documento: questo utente è il primo */
+    if(typeof window.FirebaseModule.provisionFirstCommander !== 'function') return;
+    var ok = await window.FirebaseModule.provisionFirstCommander(me.uid, me, rep);
+    if(!ok) return;
+
+    me.ruolo = 'comandante';
+    me.stato = 'approved';
+    me.reparto = rep;
+    lsS('ct_me', me);
+    var sess = lsG('ct_session', null);
+    if(sess){ sess.ruolo = 'comandante'; sess.reparto = rep; lsS('ct_session', sess); }
+    try { if(typeof aggUI === 'function') aggUI(); } catch(e){}
+    try { if(typeof toast === 'function') toast('Sei il primo del reparto: comando attivato', 'ok'); } catch(e){}
+    console.log('[§53] Self-heal: primo comandante ripristinato per', rep);
+  } catch(e) {
+    console.warn('[§53] self-heal:', e && e.message);
+  }
+}
+
 function _syncGradoHome(gradoKey) {
   var badge = document.getElementById('hero-grade-badge');
   var img   = document.getElementById('hero-grade-img');
@@ -17138,6 +17192,8 @@ var AuthModule = (function() {
 
     // §41 — foglio "Novità & Fix" una sola volta per versione (mai sopra il login)
     try { setTimeout(function(){ try { _nfWhatsNewMaybe(); } catch(e){} }, 1500); } catch(e){}
+    // §53 — ripara il caso "primo del reparto rimasto in attesa"
+    try { setTimeout(function(){ try { _nfSelfHealPrimoComando(); } catch(e){} }, 2200); } catch(e){}
   }
 
 
@@ -17434,10 +17490,16 @@ var AuthModule = (function() {
 
         // Reparto finale: privato se modalità personale
         var repartoFinale = (modalita === 'privato' || !reparto) ? ('privato_' + fbUid) : reparto;
+        /* §53 — l'ID reparto è sempre normalizzato (minuscolo, underscore) sia nel
+           path sia nel campo `reparto` del profilo: le regole confrontano i due. */
+        if(!_isPrivato(repartoFinale)){
+          repartoFinale = String(repartoFinale).toLowerCase().replace(/\s+/g,'_');
+        }
 
         // Determina stato e ruolo: logica pioniere
         var ruoloFinale = 'addetto';
         var stato = 'approved';
+        var _isPrimoDelReparto = false;
         if (!_isPrivato(repartoFinale)) {
           // Se registrazione da link invito ? sempre addetto+pending (il reparto ha già un comandante)
           if (window._joinInviteReparto) {
@@ -17445,11 +17507,20 @@ var AuthModule = (function() {
             stato = 'pending';
             window._joinInviteReparto = null; // reset flag
           } else {
-            // L'assegnazione del Comandante non può essere decisa dal browser.
-            // Un nuovo membro entra sempre come addetto in attesa; un Comandante
-            // esistente o il superadmin lo approverà dal profilo autorevole.
-            ruoloFinale = 'addetto';
-            stato = 'pending';
+            /* §53 — È il primo utente del reparto? Si verifica il documento
+               /reparti/{id}: se non esiste, questo utente fonda il comando. */
+            try {
+              var _repExists = await window.FirebaseModule.repartoExists(repartoFinale);
+              _isPrimoDelReparto = (_repExists === false);
+            } catch(eChk){ _isPrimoDelReparto = false; }
+            if (_isPrimoDelReparto) {
+              ruoloFinale = 'comandante';
+              stato = 'approved';
+            } else {
+              // Membri successivi: addetti in attesa di approvazione
+              ruoloFinale = 'addetto';
+              stato = 'pending';
+            }
           }
         }
 
@@ -17469,7 +17540,20 @@ var AuthModule = (function() {
           }
         };
 
-        await window.FirebaseModule.saveUserProfile(fbUid, newProfile, repartoFinale);
+        await (async function(){
+          if(_isPrimoDelReparto && window.FirebaseModule && typeof window.FirebaseModule.provisionFirstCommander === 'function'){
+            /* §53 — 3 passi atomici nel giusto ordine (profilo → reparto → membro) */
+            var _okFirst = await window.FirebaseModule.provisionFirstCommander(fbUid, newProfile, repartoFinale);
+            if(_okFirst) return;
+            /* Regole non allineate/errore: fallback sicuro, nessun blocco totale */
+            console.warn('[§53] provvedimento primo comandante non riuscito: fallback addetto/pending');
+            newProfile.ruolo = 'addetto';
+            newProfile.stato = 'pending';
+            ruoloFinale = 'addetto';
+            stato = 'pending';
+          }
+          await window.FirebaseModule.saveUserProfile(fbUid, newProfile, repartoFinale);
+        })();
 
         // Collega placeholder Excel: cerca in ct_p un profilo con stesso nome e uid null
         _collegaPlaceholder(nome, cognome, fbUid, repartoFinale);

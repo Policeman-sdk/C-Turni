@@ -1800,6 +1800,78 @@ window.FirebaseModule = {
     } catch(e) { console.warn('[fetchTurniOnce]', e && e.message); return null; }
   },
 
+  /* ══ §53 · PRIMO UTENTE DEL REPARTO ═══════════════════════════════════
+     Un reparto "nuovo" (senza documento /reparti/{id}) deve poter nascere dal
+     primo iscritto: diventa comandante approvato e crea il documento reparto.
+     Ordine obbligatorio (le regole lo richiedono):
+       1) /utenti/{uid}  → comandante + approved (reparto ancora inesistente)
+       2) /reparti/{id}  → createdBy = uid
+       3) /reparti/{id}/utenti/{uid} → comandante + approved
+     Chi si iscrive dopo trova il documento e resta addetto/pending. */
+  repartoExists: async function(repartoId) {
+    try {
+      if(!repartoId) return false;
+      var rep = String(repartoId).toLowerCase().replace(/\s+/g, '_');
+      var snap = await getDoc(doc(db, 'reparti', rep));
+      return !!(snap && snap.exists());
+    } catch(e) {
+      console.warn('[repartoExists]', e && e.message);
+      return null;   // null = non verificabile (offline/permessi)
+    }
+  },
+
+  provisionFirstCommander: async function(uid, profile, repartoId) {
+    if(!uid || !repartoId) return false;
+    var rep = String(repartoId).toLowerCase().replace(/\s+/g, '_');
+    if(rep.indexOf('privato_') === 0) return false;      // i privati non hanno comando
+    try {
+      var prof = Object.assign({}, profile, {
+        uid: uid,
+        ruolo: 'comandante',
+        stato: 'approved',
+        reparto: rep
+      });
+      // 1) profilo globale (la regola lo permette solo se il reparto non esiste)
+      await this.saveUserProfile(uid, prof, null);
+      // 2) documento reparto con createdBy = primo comandante
+      await setDoc(doc(db, 'reparti', rep), {
+        id: rep,
+        createdBy: uid,
+        nome: rep.replace(/_/g, ' ').replace(/\b\w/g, function(c){ return c.toUpperCase(); }),
+        tipo: prof.tipo || '',
+        creatoIl: new Date().toISOString()
+      }, { merge: true });
+      // 3) iscrizione al reparto come comandante approvato
+      await this.saveUserProfile(uid, prof, rep);
+      console.log('[§53] Primo comandante creato per il reparto', rep);
+      return true;
+    } catch(e) {
+      console.warn('[§53] provisionFirstCommander:', e && e.message);
+      return false;
+    }
+  },
+
+  /* Garantisce che un reparto già attivo abbia il documento: senza di esso un
+     nuovo iscritto verrebbe scambiato per "primo" (rischio escalation). */
+  ensureRepartoDoc: async function(repartoId, uid, nome, tipo) {
+    try {
+      if(!repartoId) return false;
+      var rep = String(repartoId).toLowerCase().replace(/\s+/g, '_');
+      if(rep.indexOf('privato_') === 0) return false;
+      var snap = await getDoc(doc(db, 'reparti', rep));
+      if(snap && snap.exists()) return false;      // già presente: niente da fare
+      await setDoc(doc(db, 'reparti', rep), {
+        id: rep,
+        createdBy: uid || '',
+        nome: nome || rep.replace(/_/g, ' '),
+        tipo: tipo || '',
+        creatoIl: new Date().toISOString(),
+        backfill: true
+      }, { merge: true });
+      return true;
+    } catch(e) { console.warn('[ensureRepartoDoc]', e && e.message); return false; }
+  },
+
   // ── FCM: schedula push scrivendo su Firestore (letta da Cloud Function/Extension) ──
   schedulePush: async function(uid, title, body, scheduleISO, notifTag) {
     try {

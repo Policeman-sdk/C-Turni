@@ -10662,3 +10662,70 @@ html[data-motion="off"] #m-whats-new .wn-cta:active{ transform: none; }
 /* Con una sotto-pagina aperta si nasconde il resto delle Impostazioni */
 #pag-imp.sub-open > :not(.imp-subpage){ display: none !important; }
 #pag-imp.sub-open > .imp-subpage[style*="display: none"]{ display: none !important; }
+
+/* ══════════════════════════════════════════════════════════════════════
+   §53 · Dashboard — grado grande accanto all'avatar, pillola reparto pulita
+   Le regole vincono su quelle storiche (§19.16 e §31) grazie a id+classe
+   e alla specificità `#dash-hero-head`.
+   ══════════════════════════════════════════════════════════════════════ */
+#dash-hero-head .hero-ava-wrap{
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+#dash-hero-head .hero-grade-badge{
+  position: static !important;
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+  padding: 3px 7px !important;
+  min-height: 30px;
+  max-height: none !important;
+  border-radius: 10px !important;
+  background: var(--glass-bg-subtle) !important;
+  border: 1px solid var(--glass-border-subtle) !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.24), 0 3px 10px rgba(0,0,0,.22) !important;
+  overflow: visible !important;
+}
+/* quando non c'è un grado il badge deve sparire (l'inline display:none vince) */
+#dash-hero-head .hero-grade-badge[style*="display: none"],
+#dash-hero-head .hero-grade-badge[style*="display:none"]{
+  display: none !important;
+}
+#dash-hero-head #hero-grade-img,
+#dash-hero-head .hero-grade-img{
+  height: 30px !important;
+  min-height: 26px !important;
+  max-height: 32px !important;
+  width: auto !important;
+  max-width: 110px !important;
+  min-width: 0 !important;
+  object-fit: contain !important;
+  display: block !important;
+  filter: drop-shadow(0 2px 5px rgba(0,0,0,.45));
+}
+#dash-hero-head .hero-reparto-pill{
+  display: inline-flex;
+  align-items: center;
+  margin-top: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--glass-bg-subtle);
+  border: 0.5px solid var(--glass-border-subtle);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.18);
+  max-width: 100%;
+}
+#dash-hero-head #hero-reparto-badge{
+  font-size: 10.5px !important;
+  font-weight: 800 !important;
+  letter-spacing: .45px !important;
+  color: var(--txt2) !important;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  max-width: 100%;
+}
+#dash-hero-head .dash-greeting-name-row{ min-width: 0; }
+#dash-hero-head #hero-greeting-name{
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%;
+}

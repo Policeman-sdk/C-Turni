@@ -4,14 +4,14 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no,viewport-fit=cover,interactive-widget=resizes-content">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>C-TURNI v5.13.3</title>
+<title>C-TURNI v5.13.4</title>
 <link rel="manifest" href="manifest.json">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="C-Turni">
 <meta name="theme-color" content="#0d1b2a" id="theme-color-meta">
 <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%230d1b2a'/%3E%3Cpolygon points='50,12 56,32 76,32 60,44 66,64 50,52 34,64 40,44 24,32 44,32' fill='%23c8a84b'/%3E%3Ctext x='50' y='88' text-anchor='middle' font-size='28' font-weight='900' font-family='Arial,sans-serif' fill='%23ffffff' letter-spacing='2'%3ECT%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=5.13.3">
+<link rel="stylesheet" href="style.css?v=5.13.4">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 </head>
 <body>
@@ -530,15 +530,19 @@
 
       <!-- 1 · HEADER IDENTITÀ (Apple Lock/Home) -->
       <div class="dash-greeting" id="dash-hero-head">
-        <div class="hero-user-ava" id="hero-user-ava" onclick="apriProfilo()" style="cursor:pointer" title="Il mio profilo">👤</div>
+        <div class="hero-ava-wrap">
+          <div class="hero-user-ava" id="hero-user-ava" onclick="apriProfilo()" style="cursor:pointer" title="Il mio profilo">👤</div>
+          <div class="hero-grade-badge" id="hero-grade-badge" style="display:none" title="Grado">
+            <img id="hero-grade-img" class="hero-grade-img" src="" alt="">
+          </div>
+        </div>
         <div class="dash-greeting-text">
           <div class="hero-greeting-sub" id="hero-greeting-sub">Buongiorno</div>
           <div class="dash-greeting-name-row">
             <div class="hero-greeting-name" id="hero-greeting-name" onclick="apriProfilo()" style="cursor:pointer">—</div>
-            <div class="hero-grade-badge" id="hero-grade-badge" style="display:none">
-              <img id="hero-grade-img" class="hero-grade-img" src="" alt="">
-              <span id="hero-reparto-badge"></span>
-            </div>
+          </div>
+          <div class="hero-reparto-pill" id="hero-reparto-pill" style="display:none">
+            <span id="hero-reparto-badge"></span>
           </div>
         </div>
       </div>
@@ -1396,7 +1400,7 @@
           </div>
           <div class="m3-row tap" onclick="apriWhatsNew()">
             <div class="m3-row-ico" style="background:rgba(41,121,255,.12)">🛠</div>
-            <div class="m3-row-body"><div class="m3-row-title">Versione</div><div class="m3-row-sub" id="imp-ver-sub">C-TURNI v5.13.3 — Emanuele Di Leo</div></div>
+            <div class="m3-row-body"><div class="m3-row-title">Versione</div><div class="m3-row-sub" id="imp-ver-sub">C-TURNI v5.13.4 — Emanuele Di Leo</div></div>
             <div class="m3-row-right">›</div>
           </div>
           <div class="m3-row tap" onclick="_nfControllaAggiornamenti()" style="border-top:1px solid var(--border)">
@@ -2591,7 +2595,7 @@ Seleziona i fogli Excel che vuoi importare. I fogli non selezionati verranno ign
   <div class="mbox wn-box">
     <div class="mhan"></div>
     <div class="wn-head">
-      <div class="wn-ver-pill" id="wn-ver">v5.13.3</div>
+      <div class="wn-ver-pill" id="wn-ver">v5.13.4</div>
       <div class="wn-title" id="wn-title">Novità in C-Turni</div>
       <div class="wn-date" id="wn-date">Novembre 2026</div>
     </div>
@@ -2820,8 +2824,8 @@ function chiudiSheetGiorno() {
 <script src="db.js?v=1.0.0"></script>
 <script src="state.js?v=1.0.0"></script>
 <script src="Game/carabiniere-runner.js?v=2.0.0"></script>
-<script src="app.js?v=5.13.3"></script>
-<script type="module" src="firebase-manager.js?v=5.13.3"></script>
+<script src="app.js?v=5.13.4"></script>
+<script type="module" src="firebase-manager.js?v=5.13.4"></script>
 
 <!-- MODAL CONFIRM CUSTOM -->
 <div id="m-confirm" class="modal" style="z-index:99999">

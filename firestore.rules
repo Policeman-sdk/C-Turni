@@ -22,14 +22,47 @@ service cloud.firestore {
     function ownsTurn(data) {
       return signedIn() && (data.ownerUid == request.auth.uid || data.uid == request.auth.uid || data.userId == request.auth.uid);
     }
+    /* §53 — PRIMO UTENTE DEL REPARTO
+       Un reparto "nuovo" non ha ancora il documento /reparti/{id}: solo in quel
+       caso chi si registra può auto-configurarsi come comandante approvato e
+       creare il documento del reparto. Appena il documento esiste, la regola
+       anti-escalation torna a valere per tutti (anche per il primo utente). */
+    function repartoEsiste(rep) {
+      return rep is string && exists(/databases/$(database)/documents/reparti/$(rep));
+    }
+    function repartoNuovoPer(rep) {
+      return signedIn() && rep is string && !repartoEsiste(rep);
+    }
+    function repartoSenzaComando(rep) {
+      // nuovo reparto, oppure documento creato da me (primo comandante)
+      return rep is string && (
+        !repartoEsiste(rep) ||
+        get(/databases/$(database)/documents/reparti/$(rep)).data.createdBy == request.auth.uid);
+    }
 
     match /utenti/{uid} {
       allow read: if isSuperAdmin() || (signedIn() && request.auth.uid == uid);
+      /* create: addetto (flusso standard) OPPURE primo comandante del reparto */
       allow create: if signedIn() && request.auth.uid == uid &&
-        request.resource.data.uid == uid && request.resource.data.ruolo == 'addetto';
+        request.resource.data.uid == uid &&
+        (
+          request.resource.data.ruolo == 'addetto' ||
+          (request.resource.data.ruolo == 'comandante' &&
+           request.resource.data.stato == 'approved' &&
+           ('reparto' in request.resource.data) &&
+           repartoNuovoPer(request.resource.data.reparto))
+        );
       allow update: if isSuperAdmin() ||
         (signedIn() && request.auth.uid == uid &&
-          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['uid','email','ruolo','stato','reparto'])) ||
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['uid','email','reparto']) &&
+          (
+            !request.resource.data.diff(resource.data).affectedKeys().hasAny(['ruolo','stato']) ||
+            /* self-heal del primo comandante rimasto "pending" per il vecchio bug:
+               consentito SOLO se il reparto non ha ancora un comando */
+            (request.resource.data.ruolo == 'comandante' &&
+             request.resource.data.stato == 'approved' &&
+             repartoSenzaComando(resource.data.reparto))
+          )) ||
         (isCommand(resource.data.reparto) &&
           !request.resource.data.diff(resource.data).affectedKeys().hasAny(['uid','email']));
       allow delete: if isSuperAdmin();
@@ -55,17 +88,48 @@ service cloud.firestore {
     }
 
     match /reparti/{reparto} {
-      allow read, write: if isSuperAdmin();
+      /* §53 — la lettura serve al check di esistenza in fase di registrazione
+         (primo utente) e al boot dell'app per tutti i membri autenticati. */
+      allow read: if isSuperAdmin() || signedIn();
+      /* create: solo il primo comandante (profilo già comandante/approved e
+         documento reparto ancora assente) oppure il superadmin */
+      allow create: if isSuperAdmin() || (
+        signedIn() &&
+        request.resource.data.createdBy == request.auth.uid &&
+        !repartoEsiste(reparto) &&
+        globalUser(request.auth.uid).data.ruolo == 'comandante' &&
+        globalUser(request.auth.uid).data.stato == 'approved' &&
+        globalUser(request.auth.uid).data.reparto == reparto
+      );
+      allow update, delete: if isSuperAdmin();
 
       match /utenti/{uid} {
         allow read: if isSuperAdmin() || isApproved(reparto) || (signedIn() && request.auth.uid == uid);
-        allow create: if isSuperAdmin() || isCommand(globalUser(request.auth.uid).data.reparto) || (signedIn() && request.auth.uid == uid &&
-          request.resource.data.uid == uid && request.resource.data.ruolo == 'addetto' &&
-          ((reparto == 'privato_' + uid && request.resource.data.stato == 'approved') ||
-           (reparto != 'privato_' + uid && request.resource.data.stato == 'pending')));
+        allow create: if isSuperAdmin() || isCommand(globalUser(request.auth.uid).data.reparto) ||
+          (signedIn() && request.auth.uid == uid &&
+            request.resource.data.uid == uid &&
+            (
+              /* addetti: privato → approved, reparto → pending (flusso standard) */
+              (request.resource.data.ruolo == 'addetto' &&
+               ((reparto == 'privato_' + uid && request.resource.data.stato == 'approved') ||
+                (reparto != 'privato_' + uid && request.resource.data.stato == 'pending'))) ||
+              /* §53 primo comandante: solo se il reparto è stato creato da lui */
+              (request.resource.data.ruolo == 'comandante' &&
+               request.resource.data.stato == 'approved' &&
+               repartoEsiste(reparto) &&
+               get(/databases/$(database)/documents/reparti/$(reparto)).data.createdBy == request.auth.uid)
+            ));
         allow update: if isSuperAdmin() || isCommand(reparto) ||
           (signedIn() && request.auth.uid == uid &&
-           !request.resource.data.diff(resource.data).affectedKeys().hasAny(['uid','email','ruolo','stato','reparto']));
+            !request.resource.data.diff(resource.data).affectedKeys().hasAny(['uid','email','reparto']) &&
+            (
+              !request.resource.data.diff(resource.data).affectedKeys().hasAny(['ruolo','stato']) ||
+              /* §53 self-heal del primo comandante rimasto pending */
+              (request.resource.data.ruolo == 'comandante' &&
+               request.resource.data.stato == 'approved' &&
+               repartoSenzaComando(reparto) &&
+               request.resource.data.reparto == reparto)
+            ));
         allow delete: if isSuperAdmin() || isCommand(reparto) || (signedIn() && request.auth.uid == uid);
       }
 

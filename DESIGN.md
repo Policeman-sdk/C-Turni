@@ -1444,3 +1444,32 @@ Ora che Straordinari ha la schermata dedicata (`#subpag-straord`), in **Report &
 **Verifiche** — test `scripts/test-subpag-dom.mjs` esteso con il blocco §52: nessun `.rep-tab` con etichetta *Straordinari*, `#rep-straord-moved` assente dal DOM, la tab bar del Report non cita "straord", `switchRepTab` reindirizza a `apriSubpagStraord`, `app.js` non cita più il placeholder.
 `npm test` **verde (6 suite)** · `node --check` OK su `app.js` e `firebase-messaging-sw.js` · graffe CSS **2295/2295** · UTF-8 pulito · struttura DOM riverificata (nessuna regressione su `#pag-imp`/subpag).
 **Patch release:** `CT_APP_VERSION` 5.13.2 → **5.13.3** = `?v=5.13.3` (css/app/firebase-manager) = `CACHE_NAME='c-turni-v5.13.3'`.
+
+## §53 — Primo utente di reparto (auto-comando) + grado grande accanto all'avatar (v5.13.4)
+
+**1 · Bug: il primo iscritto di un reparto restava in "In attesa di autorizzazione".**
+Causa multipla, verificata sui file:
+- `app.js · AuthModule.register` forzava **sempre** `ruolo='addetto'` e `stato='pending'` per i reparti (nessun ramo "pioniere");
+- `firestore.rules` **bloccava** la creazione del profilo con `ruolo=='comandante'` (`allow create` su `/utenti/{uid}` richiedeva `ruolo == 'addetto'`), la creazione del membro con `stato=='approved'` e la creazione del documento `/reparti/{id}` (solo superadmin).
+
+**Rimedio lato regole (`firestore.rules`)**
+- Nuove funzioni: `repartoEsiste(rep)`, `repartoNuovoPer(rep)`, `repartoSenzaComando(rep)`.
+- `/utenti/{uid}` · create: `ruolo=='addetto'` **oppure** `ruolo=='comandante' && stato=='approved' && !esiste(/reparti/{reparto})`.
+- `/reparti/{reparto}`: `read` per qualunque utente autenticato (serve al check di esistenza in registrazione); `create` **solo** per il primo comandante (`createdBy == uid`, reparto inesistente, profilo globale comandante/approved con `reparto` combaciante); `update/delete` restano superadmin.
+- `/reparti/{rep}/utenti/{uid}` · create: ramo addetti invariato **+** ramo primo comandante (`approved`, reparto esistente e `createdBy == uid`).
+- **Anti-escalation intatta**: gli `update` continuano a vietare i cambi di `ruolo`/`stato`; l'unica deroga è il **self-heal** per chi è rimasto `pending` in un reparto **senza comando** (`repartoSenzaComando`), quindi nessuno può promuoversi in un reparto già avviato.
+
+**Rimedio lato client**
+- `firebase-manager.js`: nuovi `repartoExists()`, `provisionFirstCommander()` (3 passi nell'ordine imposto dalle regole: profilo globale → documento reparto con `createdBy` → iscrizione membro), `ensureRepartoDoc()` (backfill del documento per reparti storici, così i nuovi iscritti restano addetti/pending).
+- `app.js · register`: normalizza l'id reparto (`minuscolo_con_underscore`, sia nel path sia nel campo `reparto`), verifica `repartoExists()` e, se il reparto è nuovo, assegna **`comandante`/`approved`** ed esegue `provisionFirstCommander()`; in caso di errore **fallback sicuro** ad addetto/pending (mai blocco totale). Chi arriva dopo trova il documento e segue il flusso addetto.
+- `_nfSelfHealPrimoComando()` (chiamata 2,2 s dopo il login/ripristino sessione): se il reparto **non ha documento**, l'utente pending viene promosso comandante e i dati locali (`ct_me`/`ct_session`) aggiornati; se invece il reparto esiste ma manca il documento, viene creato il backfill. **Nessuna modifica distruttiva** per utenti già approvati.
+
+**2 · Dashboard: grado più grande e vicino alla foto.**
+- `index.html`: il grado (`#hero-grade-badge` → `#hero-grade-img`) è stato **spostato dentro un nuovo `.hero-ava-wrap`** insieme a `#hero-user-ava`; la pillola del reparto è ora un elemento separato (`#hero-reparto-pill` → `#hero-reparto-badge`) sotto il nome, **senza** più l'icona del grado.
+- `style.css` §53: `.hero-ava-wrap` in colonna (avatar + grado sotto, `gap:6px`), badge grado con vetro leggero e **immagine 30px** (`min 26` / `max 32`, `object-fit: contain`, nessun ritaglio) con specificità `#dash-hero-head` che vince sulle regole storiche §19.16 (26px) e §31 (18px); pillola reparto 10.5px leggibile; regola dedicata `[style*="display: none"]` per nascondere il badge quando non c'è grado.
+- `app.js`: `_syncGradoHome()` continua a impostare `#hero-grade-img.src` (login e cambio grado nel profilo) e `aggiornaHeroCard()` ora mostra/nasconde la pillola reparto in base al testo.
+
+**Verifiche** — nuovo test `scripts/test-primo-comando.mjs` (in `npm test`): presenza e correttezza dei rami regole (pioniere + anti-escalation + self-heal), helper `firebase-manager` con **ordine dei 3 passi verificato per indice**, client (rilevamento, normalizzazione, provision, self-heal agganciato al login), DOM/CSS (grado dentro `.hero-ava-wrap`, **non** nella pillola reparto, `height:30px!important`, `_getGradeImgSrc` usato).
+`npm test` **verde (7 suite)** · `node --check` OK su `app.js`, `firebase-manager.js`, `firebase-messaging-sw.js` · graffe CSS **2303/2303** · UTF-8 pulito.
+Cache: `style.css?v=5.13.4`, `app.js?v=5.13.4`, `firebase-manager.js?v=5.13.4`, `CACHE_NAME='c-turni-v5.13.4'`.
+⚠️ Le regole vanno **pubblicate** (`firebase deploy --only firestore:rules`): finché il progetto resta sulle regole vecchie, il flusso pioniere ripiega su addetto/pending (fallback previsto) e il self-heal non può promuovere.
