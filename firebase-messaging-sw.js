@@ -5,11 +5,11 @@
 importScripts('https://www.gstatic.com/firebasejs/11.8.1/firebase-app-compat.js');
 importScripts('https://www.gstatic.com/firebasejs/11.8.1/firebase-messaging-compat.js');
 
-const CACHE_NAME = 'c-turni-v5.13.4-sa1';
+const CACHE_NAME = 'c-turni-v5.13.4-sa2';
 const APP_SHELL = [
-  './', './index.html', './style.css?v=5.13.4-sa1', './db.js?v=1.0.0',
-  './state.js?v=1.0.0', './app.js?v=5.13.4-sa1',
-  './firebase-manager.js?v=5.13.4-sa1',
+  './', './index.html', './style.css?v=5.13.4-sa2', './db.js?v=1.0.0',
+  './state.js?v=1.0.0', './app.js?v=5.13.4-sa2',
+  './firebase-manager.js?v=5.13.4-sa2',
   './manifest.json', './icon-192.png', './icon-512.png',
   './Game/carabiniere-runner.js?v=2.0.0'
 ];

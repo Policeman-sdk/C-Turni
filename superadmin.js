@@ -330,8 +330,10 @@
   ];
   function navHtml() {
     return SECTIONS.map(function (s) {
-      return '<button type="button" class="sa-pill' + (S.section === s.id ? ' on' : '') + '"'
-        + ' onclick="CTSsuperadmin.go(\'' + s.id + '\')">' + s.ico + ' ' + s.tit + '</button>';
+      var on = S.section === s.id;
+      return '<button type="button" role="tab" class="sa-pill' + (on ? ' on' : '') + '"'
+        + ' data-sa-tab="' + s.id + '" aria-selected="' + (on ? 'true' : 'false') + '"'
+        + ' title="' + esc(s.tit) + '">' + s.ico + ' ' + s.tit + '</button>';
     }).join('');
   }
   function sectionHtml() {
@@ -349,9 +351,43 @@
         + esc(e && e.message ? e.message : e) + '</div></div>';
     }
   }
+
+  /* ── Spinner di sezione (feedback immediato al tap) ──────────────── */
+  function showSpinner(label) {
+    var host = byId('sa-content');
+    if (!host) return;
+    host.innerHTML = '<div class="sa-group"><div class="sa-loading">'
+      + '<span class="sa-spin" aria-hidden="true"></span>'
+      + '<span>' + esc(label || 'Caricamento…') + '</span></div></div>';
+  }
+  function markActiveTab(id) {
+    var nav = byId('sa-nav');
+    if (!nav) return;
+    if (nav.setAttribute) nav.setAttribute('role', 'tablist');
+    var nodes = nav.querySelectorAll ? nav.querySelectorAll('[data-sa-tab]') : [];
+    for (var i = 0; i < nodes.length; i++) {
+      var b = nodes[i];
+      var on = b.getAttribute('data-sa-tab') === id;
+      if (b.classList) { if (on) b.classList.add('on'); else b.classList.remove('on'); }
+      if (b.setAttribute) b.setAttribute('aria-selected', on ? 'true' : 'false');
+    }
+  }
+  /* Riporta la pagina in cima: senza questo, cambiando sezione su una pagina
+     già scrollata si restava a metà del nuovo contenuto (sembrava "morto"). */
+  function scrollTopSa() {
+    try {
+      var cont = document.querySelector('.cont');
+      if (cont && 'scrollTop' in cont) cont.scrollTop = 0;
+      if (window.scrollTo) window.scrollTo(0, 0);
+    } catch (e) {}
+  }
+
   function render() {
     var nav = byId('sa-nav');
-    if (nav) nav.innerHTML = navHtml();
+    if (nav) {
+      nav.innerHTML = navHtml();
+      if (nav.setAttribute) nav.setAttribute('role', 'tablist');
+    }
     var host = byId('sa-content');
     if (!host) return;
     if (S.loading && !S.users.length) {
@@ -360,22 +396,186 @@
     }
     host.innerHTML = sectionHtml();
   }
+
+  /* Router di sezione: pillola attiva subito, spinner, load async, render.
+     Qualunque errore viene catturato e mostrato con toast (mai pagina morta). */
   function go(sec) {
-    S.section = sec || 'home';
+    var target = String(sec || 'home');
+    S.section = target;
     S.tEdit = ''; S.tForm = false; S.repForm = false; S.bkEdit = '';
     haptic('light');
-    render();
-    if (sec === 'push') { loadPush().then(function () { if (S.section === 'push') render(); }); }
-    if (sec === 'diag') { loadLog().then(function () { if (S.section === 'diag') render(); }); }
-    if (sec === 'remote') { loadCfg().then(function () { if (S.section === 'remote') render(); }); }
-    var cont = document.querySelector('#subpag-superadmin');
-    if (cont && cont.scrollIntoView) { try { cont.scrollIntoView({ block: 'start' }); } catch (e) {} }
+    try { markActiveTab(target); } catch (e) {}
+    try { scrollTopSa(); } catch (e) {}
+    try { showSpinner('Apertura ' + (sectionTitle(target)) + '…'); } catch (e) {}
+
+    var jobs = [];
+    try {
+      if (target === 'push') jobs.push(loadPush());
+      else if (target === 'diag') jobs.push(loadLog());
+      else if (target === 'remote') jobs.push(loadCfg());
+      else if (target === 'turni' && S.tRep) {
+        jobs.push(loadTurni(S.tRep));
+        jobs.push(loadPersone(S.tRep));
+      }
+    } catch (e) { console.warn('[SA] go load', e); }
+
+    Promise.all(jobs).catch(function (e) { console.warn('[SA] go', e); })
+      .then(function () {
+        if (S.section !== target) return;      // tap più recente ha vinto
+        try { render(); }
+        catch (e) {
+          console.error('[SA] render', e);
+          toast('Errore sezione: ' + (e && e.message ? e.message : e), 'err');
+        }
+      });
+  }
+  function sectionTitle(id) {
+    for (var i = 0; i < SECTIONS.length; i++) if (SECTIONS[i].id === id) return SECTIONS[i].tit;
+    return 'Panoramica';
   }
   function open() {
     if (!fbReady()) { toast('Firebase non disponibile', 'err'); return; }
+    bindDelegation();
     S.booted = true;
     if (!S.users.length && !S.loading) loadCore(); else render();
     logAction('Apertura Console Superadmin', 'UID ' + SA_UID);
+  }
+
+  /* ══════════════════════════════════════════════════════════════════
+     DELEGAZIONE EVENTI (fase di CATTURA sul document)
+     ------------------------------------------------------------------
+     Perché: gli handler inline degli elementi rigenerati via innerHTML non
+     sono affidabili (e possono essere intercettati da layer sovrapposti).
+     Un solo listener in capture su document, limitato a #subpag-superadmin:
+       · [data-sa-tab]  → cambio sezione (pillole)
+       · [data-sa-act]  → azione con data-a1/a2/a3
+       · onclick="CTSsuperadmin.f(...)" (fallback legacy) → azione
+       · onchange / oninput="CTSsuperadmin.f(this.value)" → azione
+     Ogni chiamata è protetta da try/catch + toast: la pagina non muore mai.
+     ══════════════════════════════════════════════════════════════════ */
+  var _delegated = false;
+
+  function bindDelegation() {
+    if (_delegated) return;
+    if (!document || !document.addEventListener) return;
+    _delegated = true;
+    document.addEventListener('click', _onClickCapture, true);
+    document.addEventListener('change', _onValueCapture, true);
+    document.addEventListener('input', _onValueCapture, true);
+  }
+  function _saRoot() { return byId('subpag-superadmin'); }
+  function _saInside(el) {
+    var root = _saRoot();
+    if (!root || !el) return false;
+    if (!root.contains) return false;
+    return root.contains(el);
+  }
+  function _closest(el, sel) {
+    if (!el) return null;
+    if (el.closest) return el.closest(sel);
+    var node = el;
+    while (node && node !== document) {
+      if (node.matches && node.matches(sel)) return node;
+      node = node.parentNode;
+    }
+    return null;
+  }
+  function _onClickCapture(e) {
+    try {
+      var t = e.target;
+      if (!t || !_saInside(t)) return;
+
+      /* 1 · pillole di navigazione */
+      var tab = _closest(t, '[data-sa-tab]');
+      if (tab) {
+        if (e.preventDefault) e.preventDefault();
+        if (e.stopPropagation) e.stopPropagation();
+        go(tab.getAttribute('data-sa-tab'));
+        return;
+      }
+      /* 2 · azioni esplicite con data-sa-act */
+      var actEl = _closest(t, '[data-sa-act]');
+      if (actEl) {
+        if (e.preventDefault) e.preventDefault();
+        if (e.stopPropagation) e.stopPropagation();
+        _runAction(actEl.getAttribute('data-sa-act'),
+          [actEl.getAttribute('data-a1') || '',
+           actEl.getAttribute('data-a2') || '',
+           actEl.getAttribute('data-a3') || '']);
+        return;
+      }
+      /* 3 · fallback: onclick="CTSsuperadmin.f(...)" già presente nell'HTML */
+      var inline = _closest(t, '[onclick]');
+      if (inline) {
+        var call = _parseCall(inline.getAttribute('onclick'));
+        if (call) {
+          if (e.preventDefault) e.preventDefault();
+          if (e.stopPropagation) e.stopPropagation();
+          _runAction(call.name, call.args);
+        }
+      }
+    } catch (err) {
+      console.error('[SA] click', err);
+    }
+  }
+  function _onValueCapture(e) {
+    try {
+      var t = e.target;
+      if (!t || !_saInside(t)) return;
+      var code = t.getAttribute ? (t.getAttribute('onchange') || t.getAttribute('oninput')) : '';
+      if (!code) return;
+      var call = _parseCall(code);
+      if (!call) return;
+      if (e.stopPropagation) e.stopPropagation();
+      var args = call.args.map(function (a) {
+        return a === 'this.value' ? String(t.value == null ? '' : t.value) : a;
+      });
+      _runAction(call.name, args);
+    } catch (err) {
+      console.error('[SA] change', err);
+    }
+  }
+  /* "CTSsuperadmin.setStato('uid','approved')" → { name, args } */
+  function _parseCall(code) {
+    var s = String(code == null ? '' : code).trim();
+    var m = /^(?:window\.)?(?:cts?superadmin|cts|sa)\s*\.\s*([A-Za-z0-9_]+)\s*\(([\s\S]*)\)\s*;?$/i.exec(s);
+    if (!m) return null;
+    return { name: m[1], args: _parseArgs(m[2]) };
+  }
+  function _parseArgs(raw) {
+    var s = String(raw == null ? '' : raw).trim();
+    var out = [], cur = '', q = null, hadToken = false;
+    if (!s) return out;
+    for (var i = 0; i < s.length; i++) {
+      var ch = s.charAt(i);
+      if (q) {
+        if (ch === '\\') { cur += s.charAt(++i); continue; }
+        if (ch === q) { q = null; continue; }
+        cur += ch;
+        continue;
+      }
+      if (ch === '"' || ch === "'") { q = ch; hadToken = true; continue; }
+      if (ch === ',') { out.push(cur.trim()); cur = ''; hadToken = false; continue; }
+      cur += ch;
+    }
+    if (cur.trim() !== '' || hadToken) out.push(cur.trim());
+    return out;
+  }
+  function _runAction(name, args) {
+    if (!name) return;
+    var api = window.CTSuperadmin || {};
+    var fn = api[name];
+    if (typeof fn !== 'function') {
+      console.warn('[SA] azione non disponibile: ' + name);
+      toast('Azione non disponibile: ' + name, 'err');
+      return;
+    }
+    try {
+      fn.apply(api, args || []);
+    } catch (err) {
+      console.error('[SA] ' + name, err);
+      toast('Errore: ' + (err && err.message ? err.message : err), 'err');
+    }
   }
 
   /* ══════════════════════════════════════════════════════════════════
@@ -2140,6 +2340,7 @@
     open: open,
     go: go,
     refresh: refresh,
+    bind: bindDelegation,
     /* 1 · Panoramica */
     setCovRep: setCovRep,
     setCovMese: setCovMese,
@@ -2210,5 +2411,13 @@
   S.repData = {};
   S.persone = {};
   S.bkEdit = '';
+  /* Alias breve + esposizione esplicita di TUTTE le azioni su window:
+     ogni markup (anche rigenerato via innerHTML) può richiamare
+     CTSuperadmin.<azione> oppure SA.<azione>. */
+  window.SA = window.CTSuperadmin;
+  window.CTSuperadmin.openConsole = open;
+  window.CTSuperadmin.goSection = go;
+  /* Delegazione già attiva: i tap rispondono anche prima del primo render. */
+  try { bindDelegation(); } catch (e) { console.warn('[SA] bind:', e); }
   console.log('[superadmin] Console Superadmin pronta (UID-locked, lazy-loaded).');
 })();

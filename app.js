@@ -11587,7 +11587,7 @@ function _subpagSposta(){}
 var CT_SUPERADMIN_UID = '37YGzwsnLMRbsNEhi5sgzVP5Ixx1';
 /* Suffisso di release "silenziosa": allineato ai `?v=` di index.html e al
    CACHE_NAME del service worker. NON tocca CT_APP_VERSION / CT_CHANGELOG. */
-var CT_ASSET_TAG = '5.13.4-sa1';
+var CT_ASSET_TAG = '5.13.4-sa2';
 
 function _saUid(){
   try {
@@ -11599,26 +11599,78 @@ function _saUid(){
 }
 function _saIsSuperAdmin(){ return _saUid() === CT_SUPERADMIN_UID; }
 
-/* Riga Inset Grouped in fondo a Impostazioni — solo per l'UID autorizzato */
-function _saInjectSettingsRow(){
-  if(!_saIsSuperAdmin()) return;
-  if(document.getElementById('sa-imp-row')) return;
-  var pag = document.getElementById('pag-imp');
-  if(!pag) return;
-  var title = document.createElement('div');
-  title.className = 'm3-list-group-title';
-  title.id = 'sa-imp-title';
-  title.textContent = '\uD83D\uDEE1\uFE0F Superadmin';
-  var group = document.createElement('div');
-  group.className = 'm3-list-group';
-  group.id = 'sa-imp-row';
-  group.innerHTML = '<div class="m3-row tap" onclick="apriConsoleSuperadmin()">'
-    + '<div class="m3-row-ico" style="background:rgba(212,175,55,.16)">\uD83D\uDEE1\uFE0F</div>'
+/* Riga Inset Grouped SUBITO SOTTO il profilo — solo per l'UID autorizzato.
+   Inserita dentro l'isola "Profilo e Reparto", subito dopo la card del
+   profilo (e il suo corpo espandibile), prima della voce Password: è la
+   prima cosa che si vede aprendo Impostazioni. */
+function _saSettingsRowHtml(){
+  return '<div class="m3-row-ico" style="background:rgba(212,175,55,.16)">\uD83D\uDEE1\uFE0F</div>'
     + '<div class="m3-row-body"><div class="m3-row-title">Console Superadmin</div>'
     + '<div class="m3-row-sub">Controllo globale Firebase</div></div>'
-    + '<div class="m3-row-right">\u203A</div></div>';
-  pag.appendChild(title);
-  pag.appendChild(group);
+    + '<div class="m3-row-right">\u203A</div>';
+}
+function _saInjectSettingsRow(){
+  if(!_saIsSuperAdmin()){ _saRemoveSettingsRow(); return; }   // self-heal: mai tracce per altri
+  if(document.getElementById('sa-imp-row')) return;   // anti-duplicato
+  var pag = document.getElementById('pag-imp');
+  if(!pag) return;
+  var row = document.createElement('div');
+  row.className = 'm3-row tap';
+  row.id = 'sa-imp-row';
+  row.setAttribute('data-sa-open', '1');
+  row.setAttribute('role', 'button');
+  row.setAttribute('tabindex', '0');
+  row.innerHTML = _saSettingsRowHtml();
+  /* Punto di aggancio: dopo il blocco Profilo (card + form espandibile) */
+  var anchor = document.getElementById('imp-profilo-body') ||
+               document.getElementById('imp-profilo-card');
+  if(anchor && anchor.parentNode){
+    if(anchor.nextSibling) anchor.parentNode.insertBefore(row, anchor.nextSibling);
+    else anchor.parentNode.appendChild(row);
+    return;
+  }
+  /* Fallback: primo gruppo di Impostazioni */
+  var firstGroup = pag.querySelector ? pag.querySelector('.m3-list-group') : null;
+  if(firstGroup && firstGroup.parentNode){
+    if(firstGroup.firstChild) firstGroup.insertBefore(row, firstGroup.firstChild);
+    else firstGroup.appendChild(row);
+    return;
+  }
+  if(pag.firstChild) pag.insertBefore(row, pag.firstChild);
+  else pag.appendChild(row);
+}
+/* Rimozione (logout / cambio account): nessuna traccia lasciata nel DOM */
+function _saRemoveSettingsRow(){
+  var row = document.getElementById('sa-imp-row');
+  if(row && row.parentNode) row.parentNode.removeChild(row);
+  var title = document.getElementById('sa-imp-title');
+  if(title && title.parentNode) title.parentNode.removeChild(title);
+}
+/* Apertura a prova di blocco: click in fase di cattura + tastiera.
+   Funziona anche se l'handler inline venisse intercettato da un layer. */
+var _saRowBound = false;
+function _saBindOpenRow(){
+  if(_saRowBound || !document || !document.addEventListener) return;
+  _saRowBound = true;
+  document.addEventListener('click', function(e){
+    try{
+      var t = e.target;
+      if(!t || !t.closest) return;
+      if(!t.closest('#sa-imp-row')) return;
+      if(e.preventDefault) e.preventDefault();
+      if(e.stopPropagation) e.stopPropagation();
+      apriConsoleSuperadmin();
+    }catch(err){ console.warn('[superadmin] row click:', err); }
+  }, true);
+  document.addEventListener('keydown', function(e){
+    try{
+      if(e.key !== 'Enter' && e.key !== ' ') return;
+      var t = e.target;
+      if(!t || !t.closest || !t.closest('#sa-imp-row')) return;
+      if(e.preventDefault) e.preventDefault();
+      apriConsoleSuperadmin();
+    }catch(err){}
+  }, true);
 }
 
 /* Caricamento lazy del modulo: nessun download per gli altri utenti */
@@ -11735,6 +11787,7 @@ function _saForceReload(cfg){
 
 /* Boot §54: riga fantasma (solo UID) + telecomando globale (tutti) */
 function _saBoot(){
+  try { _saBindOpenRow(); } catch(e){ console.warn('[superadmin] bind row:', e); }
   try { _saInjectSettingsRow(); } catch(e){ console.warn('[superadmin] inject:', e); }
   try {
     _saRemoteConfig().then(function(cfg){
@@ -11752,6 +11805,8 @@ window._saIsSuperAdmin       = _saIsSuperAdmin;
 window._saRemoteConfig       = _saRemoteConfig;
 window.apriConsoleSuperadmin = apriConsoleSuperadmin;
 window.apriSubpagSuperadmin  = _subpagSuperadminMostra;
+window._saRemoveSettingsRow  = _saRemoveSettingsRow;
+window._saInjectSettingsRow  = _saInjectSettingsRow;
 
 /* ── §47 · Collegamenti rapidi delle voci in Impostazioni ── */
 function apriStraordinariCompleto(){ apriSubpagStraord(); }
@@ -13614,6 +13669,9 @@ function vaiBN(pg, idx) {
     aggTemaUI(lsG("ct_tema","")||"");
     if(typeof renderOrariPreset === 'function') renderOrariPreset();
     if(typeof renderTurniCustomImp === 'function') renderTurniCustomImp();
+    /* §54 — la riga Console Superadmin deve esserci sempre (solo per l'UID) */
+    try { if(typeof _saBindOpenRow === 'function') _saBindOpenRow(); } catch(e){}
+    try { if(typeof _saInjectSettingsRow === 'function') _saInjectSettingsRow(); } catch(e){}
   }
   if(pg==="pers"){ renderPers(); if(typeof _renderStatoComando==='function') _renderStatoComando(); }
   if(pg==="cal") { renderCal(); renderTodoAg(_tdFiltroAg); renderAgendaPg(); }
@@ -17784,6 +17842,8 @@ var AuthModule = (function() {
       // Pulisci sessione locale prima (non aspettare Firebase)
       _clearSession();
       localStorage.removeItem('ct_me');
+      /* §54 — rimuove ogni traccia della riga Superadmin dal DOM */
+      try { if(typeof _saRemoveSettingsRow === 'function') _saRemoveSettingsRow(); } catch(e){}
       var pgApp = document.getElementById('pg-app');
       if(pgApp){ pgApp.classList.remove('on'); pgApp.style.display='none'; }
       var banner = document.getElementById('debug-banner');
