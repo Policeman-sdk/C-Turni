@@ -1,12 +1,18 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    /* ════════════════════════════════════════════════════════════════════
+       §54 · SUPERADMIN ASSOLUTO (UID-LOCKED) — binario parallelo
+       L'accesso totale NON dipende da `ruolo`/email: esiste SOLO per questo
+       UID Firebase. Il profilo dell'account resta `comandante` nel proprio
+       reparto (nessuna escalation di ruolo, nessuna email in chiaro).
+       ════════════════════════════════════════════════════════════════════ */
+    function isSuperAdmin() {
+      return request.auth != null && request.auth.uid == '37YGzwsnLMRbsNEhi5sgzVP5Ixx1';
+    }
     function signedIn() { return request.auth != null; }
     function globalUser(uid) {
       return get(/databases/$(database)/documents/utenti/$(uid));
-    }
-    function isSuperAdmin() {
-      return signedIn() && globalUser(request.auth.uid).data.ruolo == 'superadmin';
     }
     function member(reparto, uid) {
       return get(/databases/$(database)/documents/reparti/$(reparto)/utenti/$(uid));
@@ -42,19 +48,22 @@ service cloud.firestore {
 
     match /utenti/{uid} {
       allow read: if isSuperAdmin() || (signedIn() && request.auth.uid == uid);
-      /* create: addetto (flusso standard) OPPURE primo comandante del reparto */
-      allow create: if signedIn() && request.auth.uid == uid &&
+      /* create: addetto (flusso standard) OPPURE primo comandante del reparto.
+         Il campo `isSuperAdmin` NON è mai scrivibile da un client. */
+      allow create: if isSuperAdmin() || (signedIn() && request.auth.uid == uid &&
         request.resource.data.uid == uid &&
+        !('isSuperAdmin' in request.resource.data) &&
         (
           request.resource.data.ruolo == 'addetto' ||
           (request.resource.data.ruolo == 'comandante' &&
            request.resource.data.stato == 'approved' &&
            ('reparto' in request.resource.data) &&
            repartoNuovoPer(request.resource.data.reparto))
-        );
+        ));
       allow update: if isSuperAdmin() ||
         (signedIn() && request.auth.uid == uid &&
           !request.resource.data.diff(resource.data).affectedKeys().hasAny(['uid','email','reparto']) &&
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['isSuperAdmin']) &&
           (
             !request.resource.data.diff(resource.data).affectedKeys().hasAny(['ruolo','stato']) ||
             /* self-heal del primo comandante rimasto "pending" per il vecchio bug:
@@ -64,7 +73,8 @@ service cloud.firestore {
              repartoSenzaComando(resource.data.reparto))
           )) ||
         (isCommand(resource.data.reparto) &&
-          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['uid','email']));
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['uid','email']) &&
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['isSuperAdmin']));
       allow delete: if isSuperAdmin();
 
       match /todo/{id} { allow read, write: if isSuperAdmin() || (signedIn() && request.auth.uid == uid); }
@@ -80,10 +90,10 @@ service cloud.firestore {
     }
 
     match /notifiche_push/{id} {
-      allow create: if signedIn() && (
+      allow create: if isSuperAdmin() || (signedIn() && (
         request.resource.data.uid == request.auth.uid ||
         (request.resource.data.reparto is string && isApproved(request.resource.data.reparto) &&
-         exists(/databases/$(database)/documents/reparti/$(request.resource.data.reparto)/utenti/$(request.resource.data.uid))));
+         exists(/databases/$(database)/documents/reparti/$(request.resource.data.reparto)/utenti/$(request.resource.data.uid)))));
       allow read, update, delete: if isSuperAdmin();
     }
 
@@ -122,6 +132,7 @@ service cloud.firestore {
         allow update: if isSuperAdmin() || isCommand(reparto) ||
           (signedIn() && request.auth.uid == uid &&
             !request.resource.data.diff(resource.data).affectedKeys().hasAny(['uid','email','reparto']) &&
+            !request.resource.data.diff(resource.data).affectedKeys().hasAny(['isSuperAdmin']) &&
             (
               !request.resource.data.diff(resource.data).affectedKeys().hasAny(['ruolo','stato']) ||
               /* §53 self-heal del primo comandante rimasto pending */
@@ -179,6 +190,30 @@ service cloud.firestore {
         allow read: if isSuperAdmin() || isApproved(reparto);
         allow write: if isSuperAdmin() || isCommand(reparto) || (isApproved(reparto) && request.auth.uid == uid);
       }
+    }
+
+    /* ════════════════════════════════════════════════════════════════════
+       §54 · SUPERADMIN — ACCESSO TOTALE (UID-LOCKED)
+       Le regole Firestore sono additive: questi match NON revocano nulla di
+       quanto già concesso sopra, aggiungono solo i permessi del Superadmin
+       su TUTTE le sottocollezioni di utenti/reparti e sulle collezioni
+       globali (notifiche_push, log_comando, config).
+       ════════════════════════════════════════════════════════════════════ */
+    match /utenti/{uid}/{sub=**} {
+      allow read, write: if isSuperAdmin();
+    }
+    match /reparti/{rep}/{sub=**} {
+      allow read, write: if isSuperAdmin();
+    }
+    /* Configurazione globale (banner, manutenzione, forceReload):
+       letta da tutti i client autenticati, scritta SOLO dal Superadmin. */
+    match /config/{id} {
+      allow read: if signedIn();
+      allow write: if isSuperAdmin();
+    }
+    /* Audit log della Console Superadmin: invisibile a tutti gli altri. */
+    match /log_comando/{id} {
+      allow read, write: if isSuperAdmin();
     }
 
     /* ── DEFAULT DENY (§ Sicurezza) ─────────────────────────────────────

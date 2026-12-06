@@ -11572,6 +11572,187 @@ function chiudiSubpag(){ if(window._subpagAttiva) chiudiSubpagImp(); }
 /* Il vecchio spostamento dinamico non serve più (contenuto statico) */
 function _subpagSposta(){}
 
+/* ══════════════════════════════════════════════════════════════════════
+   §54 · SUPERADMIN — ACCESSO FANTASMA (UID-LOCKED) + TELECOMANDO GLOBALE
+   ----------------------------------------------------------------------
+   · Nessuna voce statica in index.html: la riga "Console Superadmin" viene
+     iniettata in `#pag-imp` SOLO se l'UID Firebase corrisponde a quello
+     autorizzato (il ruolo del profilo resta `comandante`, intatto).
+   · `superadmin.js` è caricato in modo lazy alla prima apertura: tutti gli
+     altri utenti non scaricano nemmeno il file e non vedono alcun elemento.
+   · `config/app` (banner, manutenzione, forceReload) viene letto da TUTTI
+     i client in modo leggero e non bloccante (try/catch: documento assente
+     = nessun effetto).
+   ══════════════════════════════════════════════════════════════════════ */
+var CT_SUPERADMIN_UID = '37YGzwsnLMRbsNEhi5sgzVP5Ixx1';
+/* Suffisso di release "silenziosa": allineato ai `?v=` di index.html e al
+   CACHE_NAME del service worker. NON tocca CT_APP_VERSION / CT_CHANGELOG. */
+var CT_ASSET_TAG = '5.13.4-sa1';
+
+function _saUid(){
+  try {
+    if(window._fbAuth && window._fbAuth.currentUser && window._fbAuth.currentUser.uid)
+      return String(window._fbAuth.currentUser.uid);
+  } catch(e){}
+  var s = lsG('ct_session', null);
+  return (s && s.userId) ? String(s.userId) : '';
+}
+function _saIsSuperAdmin(){ return _saUid() === CT_SUPERADMIN_UID; }
+
+/* Riga Inset Grouped in fondo a Impostazioni — solo per l'UID autorizzato */
+function _saInjectSettingsRow(){
+  if(!_saIsSuperAdmin()) return;
+  if(document.getElementById('sa-imp-row')) return;
+  var pag = document.getElementById('pag-imp');
+  if(!pag) return;
+  var title = document.createElement('div');
+  title.className = 'm3-list-group-title';
+  title.id = 'sa-imp-title';
+  title.textContent = '\uD83D\uDEE1\uFE0F Superadmin';
+  var group = document.createElement('div');
+  group.className = 'm3-list-group';
+  group.id = 'sa-imp-row';
+  group.innerHTML = '<div class="m3-row tap" onclick="apriConsoleSuperadmin()">'
+    + '<div class="m3-row-ico" style="background:rgba(212,175,55,.16)">\uD83D\uDEE1\uFE0F</div>'
+    + '<div class="m3-row-body"><div class="m3-row-title">Console Superadmin</div>'
+    + '<div class="m3-row-sub">Controllo globale Firebase</div></div>'
+    + '<div class="m3-row-right">\u203A</div></div>';
+  pag.appendChild(title);
+  pag.appendChild(group);
+}
+
+/* Caricamento lazy del modulo: nessun download per gli altri utenti */
+function _saLoadModule(cb){
+  if(window.CTSuperadmin && typeof window.CTSuperadmin.open === 'function'){ cb(); return; }
+  var existing = document.getElementById('sa-module-script');
+  if(existing){
+    existing.addEventListener('load', function(){ try { cb(); } catch(e){} });
+    return;
+  }
+  var s = document.createElement('script');
+  s.id = 'sa-module-script';
+  s.async = true;
+  s.src = './superadmin.js?v=' + encodeURIComponent(CT_ASSET_TAG);
+  s.onload = function(){ try { cb(); } catch(e){ console.error('[superadmin] init:', e); } };
+  s.onerror = function(){
+    try { toast('Console Superadmin non disponibile (verifica la connessione)', 'err'); } catch(e){}
+  };
+  document.head.appendChild(s);
+}
+
+function _subpagSuperadminMostra(){
+  _subpagMostra('subpag-superadmin');
+  try { if(navigator.vibrate) navigator.vibrate(6); } catch(e){}
+}
+
+function apriConsoleSuperadmin(){
+  if(!_saIsSuperAdmin()) return;          // nessuna traccia per gli altri
+  _saLoadModule(function(){
+    _subpagSuperadminMostra();
+    try {
+      if(window.CTSuperadmin && typeof window.CTSuperadmin.open === 'function') window.CTSuperadmin.open();
+      else toast('Modulo Console non disponibile', 'err');
+    } catch(e) {
+      console.error('[superadmin] open:', e);
+      toast('Errore apertura Console: ' + (e && e.message ? e.message : e), 'err');
+    }
+  });
+}
+
+
+/* ── §54 · Telecomando globale: lettura non bloccante di /config/app ─── */
+function _saRemoteConfig(){
+  if(!window._fbGetDoc || !window._fbDoc || !window._fbDb) return Promise.resolve(null);
+  return window._fbGetDoc(window._fbDoc(window._fbDb, 'config', 'app'))
+    .then(function(snap){
+      if(!snap || typeof snap.exists !== 'function' || !snap.exists()) return null;
+      return snap.data() || null;
+    })
+    .catch(function(){ return null; });   // documento assente/offline → nessun effetto
+}
+
+/* Banner globale in cima alla Dashboard (testo sanitizzato con ctEsc) */
+function _saBanner(cfg){
+  var attivo = cfg && cfg.bannerAttivo === true && String(cfg.bannerTesto || '').trim() !== '';
+  var old = document.getElementById('sa-global-banner');
+  if(!attivo){ if(old && old.parentNode) old.parentNode.removeChild(old); return; }
+  var tipo = String(cfg.bannerTipo || 'info').toLowerCase();
+  if(['info','warn','danger'].indexOf(tipo) === -1) tipo = 'info';
+  var el = old;
+  if(!el){
+    el = document.createElement('div');
+    el.id = 'sa-global-banner';
+    var host = document.getElementById('pag-dash');
+    if(!host) return;
+    host.insertBefore(el, host.firstChild);
+  }
+  el.className = 'sa-banner sa-banner-' + tipo;
+  el.innerHTML = '<span class="sa-banner-ico">'
+    + (tipo === 'danger' ? '\u26D4' : (tipo === 'warn' ? '\u26A0\uFE0F' : '\u2139\uFE0F'))
+    + '</span><span class="sa-banner-txt">' + ctEsc(String(cfg.bannerTesto || '')) + '</span>';
+}
+
+/* Modalità manutenzione: schermata pulita per tutti tranne il Superadmin */
+function _saManutenzione(cfg){
+  var on = !!(cfg && cfg.manutenzione === true);
+  var old = document.getElementById('sa-maint-overlay');
+  if(!on || _saIsSuperAdmin()){
+    if(old && old.parentNode) old.parentNode.removeChild(old);
+    document.documentElement.classList.remove('sa-maint-on');
+    return;
+  }
+  document.documentElement.classList.add('sa-maint-on');
+  if(old) return;
+  var msg = String(cfg.manutenzioneMsg || '').trim() || 'Stiamo aggiornando C-Turni. Riprova tra qualche minuto.';
+  var ov = document.createElement('div');
+  ov.id = 'sa-maint-overlay';
+  ov.className = 'sa-maint';
+  ov.innerHTML = '<div class="sa-maint-box">'
+    + '<div class="sa-maint-ico">\uD83D\uDEE0\uFE0F</div>'
+    + '<div class="sa-maint-title">Manutenzione in corso</div>'
+    + '<div class="sa-maint-msg">' + ctEsc(msg) + '</div>'
+    + '<button type="button" class="sa-maint-btn" onclick="location.reload()">Riprova</button>'
+    + '</div>';
+  document.body.appendChild(ov);
+}
+
+/* Forza ricarica dei client obsoleti (una sola volta per timestamp) */
+function _saForceReload(cfg){
+  var ts = Number(cfg && cfg.forceReloadTs || 0);
+  if(!ts) return;
+  var last = 0;
+  try { last = Number(localStorage.getItem('ct_last_force_reload') || 0); } catch(e){}
+  if(ts <= last) return;
+  try { localStorage.setItem('ct_last_force_reload', String(ts)); } catch(e){}
+  if(_saIsSuperAdmin()) return;                 // non interrompe la Console
+  try {
+    var at = Number(sessionStorage.getItem('ct_sa_reload_at') || 0);
+    if(at && (Date.now() - at) < 30000) return; // guardia anti-loop
+    sessionStorage.setItem('ct_sa_reload_at', String(Date.now()));
+  } catch(e){}
+  setTimeout(function(){ try { location.reload(); } catch(e){} }, 500);
+}
+
+/* Boot §54: riga fantasma (solo UID) + telecomando globale (tutti) */
+function _saBoot(){
+  try { _saInjectSettingsRow(); } catch(e){ console.warn('[superadmin] inject:', e); }
+  try {
+    _saRemoteConfig().then(function(cfg){
+      if(!cfg) return;
+      try { _saBanner(cfg); } catch(e){}
+      try { _saManutenzione(cfg); } catch(e){}
+      try { _saForceReload(cfg); } catch(e){}
+    });
+  } catch(e){}
+}
+
+window.CT_SUPERADMIN_UID     = CT_SUPERADMIN_UID;
+window._saBoot               = _saBoot;
+window._saIsSuperAdmin       = _saIsSuperAdmin;
+window._saRemoteConfig       = _saRemoteConfig;
+window.apriConsoleSuperadmin = apriConsoleSuperadmin;
+window.apriSubpagSuperadmin  = _subpagSuperadminMostra;
+
 /* ── §47 · Collegamenti rapidi delle voci in Impostazioni ── */
 function apriStraordinariCompleto(){ apriSubpagStraord(); }
 function apriFerieLicenze(){ apriSubpagFerie(); }
@@ -17194,6 +17375,8 @@ var AuthModule = (function() {
     try { setTimeout(function(){ try { _nfWhatsNewMaybe(); } catch(e){} }, 1500); } catch(e){}
     // §53 — ripara il caso "primo del reparto rimasto in attesa"
     try { setTimeout(function(){ try { _nfSelfHealPrimoComando(); } catch(e){} }, 2200); } catch(e){}
+    // §54 — accesso fantasma Superadmin (solo UID) + telecomando globale
+    try { if(typeof _saBoot === 'function') setTimeout(function(){ try { _saBoot(); } catch(e){} }, 600); } catch(e){}
   }
 
 
