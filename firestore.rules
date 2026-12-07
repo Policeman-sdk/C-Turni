@@ -193,6 +193,18 @@ service cloud.firestore {
     }
 
     /* ════════════════════════════════════════════════════════════════════
+       §56 · RICHIESTE RESET PASSWORD
+       · create: aperto anche a utenti NON loggati (email string + stato pending)
+       · read/update/delete: solo Superadmin (approva → email Firebase)
+       ════════════════════════════════════════════════════════════════════ */
+    match /richieste_reset/{id} {
+      allow create: if request.resource.data.email is string &&
+                       request.resource.data.email.size() > 3 &&
+                       request.resource.data.stato == 'pending';
+      allow read, update, delete: if isSuperAdmin();
+    }
+
+    /* ════════════════════════════════════════════════════════════════════
        §54 · SUPERADMIN — ACCESSO TOTALE (UID-LOCKED)
        Le regole Firestore sono additive: questi match NON revocano nulla di
        quanto già concesso sopra, aggiungono solo i permessi del Superadmin

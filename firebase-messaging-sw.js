@@ -5,11 +5,11 @@
 importScripts('https://www.gstatic.com/firebasejs/11.8.1/firebase-app-compat.js');
 importScripts('https://www.gstatic.com/firebasejs/11.8.1/firebase-messaging-compat.js');
 
-const CACHE_NAME = 'c-turni-v5.13.4-sa2';
+const CACHE_NAME = 'c-turni-v5.14.0';
 const APP_SHELL = [
-  './', './index.html', './style.css?v=5.13.4-sa2', './db.js?v=1.0.0',
-  './state.js?v=1.0.0', './app.js?v=5.13.4-sa2',
-  './firebase-manager.js?v=5.13.4-sa2',
+  './', './index.html', './style.css?v=5.14.0', './db.js?v=1.0.0',
+  './state.js?v=1.0.0', './app.js?v=5.14.0',
+  './firebase-manager.js?v=5.14.0',
   './manifest.json', './icon-192.png', './icon-512.png',
   './Game/carabiniere-runner.js?v=2.0.0'
 ];
@@ -36,6 +36,8 @@ self.addEventListener('activate', function(event) {
         .map(function(k){ return caches.delete(k); }));
     }).then(function(){ return self.clients.claim(); })
   );
+  // §60 — al riavvio del SW prova subito la coda (notifiche puntuali)
+  event.waitUntil(_swQueueRun().catch(function(){}));
 });
 
 // Rete-prima con fallback offline: la copia in cache viene aggiornata a ogni hit.
@@ -162,8 +164,17 @@ function _swNotifMark(tag){
 function _swQueueRun(){
   var now = Date.now();
   return _swIdbAll('queue').then(function(all){
+    // §60 — pulizia: i turni già iniziati non devono più notificare
+    (all || []).forEach(function(j){
+      if(!j || !j.tag) return;
+      var st = Number(j.startTs) || 0;
+      if(st > 0 && st <= now) _swNotifMark(j.tag);
+    });
     var jobs = (all || []).filter(function(j){
-      return j && j.tag && Number(j.fireAt) <= now && (now - Number(j.fireAt)) < 6 * 3600 * 1000;
+      if(!(j && j.tag && Number(j.fireAt) <= now && (now - Number(j.fireAt)) < 6 * 3600 * 1000)) return false;
+      var st = Number(j.startTs) || 0;
+      if(st > 0 && st <= now) return false;   // turno già iniziato → niente notifica
+      return true;
     });
     if(!jobs.length) return;
     return jobs.reduce(function(chain, j){
@@ -212,6 +223,12 @@ self.addEventListener('push', function(event) {
 /* §46 — controllo periodico della coda (dove supportato) */
 try {
   self.addEventListener('periodicsync', function(event) {
+    if (event.tag === 'ct-notif-check') event.waitUntil(_swQueueRun());
+  });
+} catch(e){}
+/* §60 — Background Sync: invio immediato appena la rete torna disponibile */
+try {
+  self.addEventListener('sync', function(event) {
     if (event.tag === 'ct-notif-check') event.waitUntil(_swQueueRun());
   });
 } catch(e){}

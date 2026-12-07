@@ -25,6 +25,8 @@
     turniLoaded: {},     // { rep: true }
     push: [],
     log: [],
+    reset: [],           // §56 — richieste_reset (coda password)
+    resetPending: 0,
     cfg: null,
     // filtri
     uQuery: '',
@@ -292,6 +294,23 @@
       return l;
     }).catch(function () { S.log = []; return []; });
   }
+  /* §56 — richieste di reset password: pending in cima, poi lo storico */
+  function loadReset() {
+    return listColl('richieste_reset').then(function (l) {
+      l.sort(function (a, b) {
+        var pa = String(a.stato || '') === 'pending' ? 0 : 1;
+        var pb = String(b.stato || '') === 'pending' ? 0 : 1;
+        if (pa !== pb) return pa - pb;
+        return String(b.ts || '').localeCompare(String(a.ts || ''));
+      });
+      S.reset = l;
+      S.resetPending = l.filter(function (x) { return String(x.stato || '') === 'pending'; }).length;
+      if (typeof window._saResetBadge === 'function') {
+        try { window._saResetBadge(S.resetPending); } catch (e) {}
+      }
+      return l;
+    }).catch(function () { S.reset = []; S.resetPending = 0; return []; });
+  }
   function loadCfg() {
     return getOne('config', 'app').then(function (cfg) {
       S.cfg = cfg;
@@ -313,7 +332,7 @@
         .catch(function (e) { console.warn('[SA] utenti', e); }),
       listColl('reparti').then(function (l) { S.reparti = l || []; })
         .catch(function (e) { console.warn('[SA] reparti', e); })
-    ]).then(loadTurniAll).then(loadPush).then(loadLog).then(loadCfg)
+    ]).then(loadTurniAll).then(loadPush).then(loadLog).then(loadReset).then(loadCfg)
       .catch(function (e) { console.warn('[SA] load', e); })
       .then(function () { S.loading = false; render(); });
   }
@@ -325,6 +344,7 @@
     { id: 'reparti', ico: '🏛️', tit: 'Reparti' },
     { id: 'turni',   ico: '📅', tit: 'Turni' },
     { id: 'push',    ico: '🔔', tit: 'Notifiche' },
+    { id: 'reset',   ico: '🔑', tit: 'Reset pwd' },
     { id: 'remote',  ico: '🎛️', tit: 'Telecomando' },
     { id: 'diag',    ico: '🔧', tit: 'Diagnostica' }
   ];
@@ -342,6 +362,7 @@
       if (S.section === 'reparti') return viewReparti();
       if (S.section === 'turni')   return viewTurni();
       if (S.section === 'push')    return viewPush();
+      if (S.section === 'reset')   return viewReset();
       if (S.section === 'remote')  return viewRemote();
       if (S.section === 'diag')    return viewDiag();
       return viewHome();
@@ -412,6 +433,7 @@
     try {
       if (target === 'push') jobs.push(loadPush());
       else if (target === 'diag') jobs.push(loadLog());
+      else if (target === 'reset') jobs.push(loadReset());
       else if (target === 'remote') jobs.push(loadCfg());
       else if (target === 'turni' && S.tRep) {
         jobs.push(loadTurni(S.tRep));
@@ -437,7 +459,15 @@
     if (!fbReady()) { toast('Firebase non disponibile', 'err'); return; }
     bindDelegation();
     S.booted = true;
-    if (!S.users.length && !S.loading) loadCore(); else render();
+    if (!S.users.length && !S.loading) {
+      loadCore();
+    } else {
+      render();
+      /* §56 — aggiorna sempre il badge/alert delle richieste di reset */
+      loadReset().then(function () {
+        if (S.section === 'home' || S.section === 'reset') render();
+      });
+    }
     logAction('Apertura Console Superadmin', 'UID ' + SA_UID);
   }
 
@@ -692,6 +722,17 @@
       + '<div class="sa-actions">'
       + '<button type="button" class="sa-btn" onclick="CTSsuperadmin.refresh()">⟳ Aggiorna dati</button>'
       + '</div></div>';
+    /* §56 — alert in cima alla Panoramica se ci sono richieste di reset */
+    if (S.resetPending > 0) {
+      h += '<div class="sa-alert">'
+        + '<div class="sa-alert-ico">🔑</div>'
+        + '<div class="sa-alert-main">'
+        + '<div class="sa-alert-t">' + S.resetPending + ' richiesta/e di reset password</div>'
+        + '<div class="sa-alert-s">Approva l\'invio dell\'email di reset dalla sezione dedicata.</div>'
+        + '</div>'
+        + '<button type="button" class="sa-btn sm pri" onclick="CTSsuperadmin.go(\'reset\')">Apri</button>'
+        + '</div>';
+    }
     var recenti = S.users.slice().sort(function (a, b) {
       return String(b.registratoIl || b.creatoIl || '')
         .localeCompare(String(a.registratoIl || a.creatoIl || ''));
@@ -2033,6 +2074,117 @@
   }
 
   /* ══════════════════════════════════════════════════════════════════
+     5b · RICHIESTE RESET PASSWORD (§56)
+     Approva → sendPasswordResetEmail (Firebase) + stato 'inviata'
+     Ignora  → archivia (stato 'ignorata'), eliminabile dallo storico
+     ══════════════════════════════════════════════════════════════════ */
+  function resetBadgeStato(st) {
+    var s = String(st || 'pending');
+    if (s === 'inviata') return '<span class="sa-bdg ok">✓ Inviata</span>';
+    if (s === 'ignorata') return '<span class="sa-bdg">archiviata</span>';
+    return '<span class="sa-bdg err">⏳ In attesa</span>';
+  }
+  function viewReset() {
+    var pend = S.reset.filter(function (x) { return String(x.stato || '') === 'pending'; });
+    var altri = S.reset.filter(function (x) { return String(x.stato || '') !== 'pending'; });
+    var h = '<div class="sa-group"><div class="sa-h">🔑 Richieste Reset Password</div>'
+      + '<div class="sa-sub">' + pend.length + ' in attesa · ' + altri.length + ' gestite. '
+      + "L'approvazione invia l'email ufficiale Firebase: l'utente imposta e conferma la nuova password.</div>"
+      + '<div class="sa-actions"><button type="button" class="sa-btn"'
+      + ' onclick="CTSsuperadmin.refreshReset()">⟳ Aggiorna</button></div>';
+    h += '<div class="sa-group-title">In attesa</div>';
+    h += pend.length ? pend.map(function (r) {
+      var quando = String(r.ts || '').replace('T', ' ').slice(0, 16);
+      return '<div class="sa-row" style="flex-wrap:wrap"><div class="sa-ico">🔑</div>'
+        + '<div class="sa-row-main"><div class="sa-row-t">' + esc(String(r.email || '—')) + '</div>'
+        + '<div class="sa-row-s">' + esc(String(r.nomeRichiedente || '—'))
+        + (quando ? ' · ' + esc(quando) : '') + '</div></div>'
+        + resetBadgeStato(r.stato)
+        + '<div class="sa-actions" style="width:100%;margin-top:6px">'
+        + '<button type="button" class="sa-btn ok" onclick="CTSsuperadmin.resetApprova(\''
+        + esc(String(r.__id)) + '\')">🔑 Approva e invia reset</button>'
+        + '<button type="button" class="sa-btn dgr" onclick="CTSsuperadmin.resetIgnora(\''
+        + esc(String(r.__id)) + '\')">🗑 Ignora</button>'
+        + '</div></div>';
+    }).join('') : '<div class="sa-empty">Nessuna richiesta in attesa.</div>';
+    h += '<div class="sa-group-title">Storico</div>';
+    h += altri.length ? altri.slice(0, 30).map(function (r) {
+      var quando = String(r.inviatoIl || r.ignorataIl || r.ts || '').replace('T', ' ').slice(0, 16);
+      return '<div class="sa-row"><div class="sa-ico">🗂️</div>'
+        + '<div class="sa-row-main"><div class="sa-row-t">' + esc(String(r.email || '—')) + '</div>'
+        + '<div class="sa-row-s">' + esc(quando) + '</div></div>'
+        + resetBadgeStato(r.stato)
+        + '<button type="button" class="sa-btn dgr sm" onclick="CTSsuperadmin.resetElimina(\''
+        + esc(String(r.__id)) + '\')">🗑</button></div>';
+    }).join('') : '<div class="sa-note">Nessuna richiesta gestita.</div>';
+    h += '</div>';
+    return h;
+  }
+  function refreshReset() {
+    loadReset().then(function () { if (S.section === 'reset') render(); });
+  }
+  function resetApprova(id) {
+    var req = null;
+    S.reset.forEach(function (x) { if (String(x.__id) === String(id)) req = x; });
+    if (!req) return;
+    var email = String(req.email || '').trim();
+    if (!email) { toast('Email mancante nella richiesta', 'err'); return; }
+    confirmIos("Inviare l'email di reset password a <strong>" + esc(email) + '</strong>?',
+      { title: 'Invia reset', ico: '🔑', ok: 'Invia' }).then(function (ok) {
+      if (!ok) return;
+      return import('https://www.gstatic.com/firebasejs/11.8.1/firebase-auth.js')
+        .then(function (m) {
+          if (!window._fbAuth) throw new Error('Auth non disponibile');
+          return m.sendPasswordResetEmail(window._fbAuth, email);
+        })
+        .then(function () {
+          return saveOne({
+            stato: 'inviata',
+            inviatoIl: new Date().toISOString(),
+            inviatoDa: SA_UID
+          }, true, 'richieste_reset', id);
+        })
+        .then(function () {
+          logAction('Reset password inviato', email);
+          toast('Email di reset inviata a ' + email, 'ok');
+          haptic('success');
+          return loadReset();
+        })
+        .then(function () { if (S.section === 'reset') render(); });
+    }).catch(function (e) {
+      console.error('[SA] reset', e);
+      var msg = (e && e.message) ? e.message : 'Invio non riuscito';
+      if (e && e.code === 'auth/user-not-found') msg = 'Nessun account Firebase con questa email.';
+      if (e && e.code === 'auth/invalid-email') msg = 'Email non valida.';
+      toast('Reset non inviato: ' + msg, 'err');
+    });
+  }
+  function resetIgnora(id) {
+    confirmIos('Archiviare questa richiesta senza inviare l\'email?',
+      { title: 'Ignora richiesta', ico: '🗑', ok: 'Archivia' }).then(function (ok) {
+      if (!ok) return;
+      return saveOne({ stato: 'ignorata', ignorataIl: new Date().toISOString() }, true, 'richieste_reset', id)
+        .then(function () {
+          logAction('Richiesta reset archiviata', String(id));
+          toast('Richiesta archiviata', 'ok');
+          return loadReset();
+        }).then(function () { if (S.section === 'reset') render(); });
+    }).catch(function (e) { toast('Errore: ' + (e && e.message ? e.message : e), 'err'); });
+  }
+  function resetElimina(id) {
+    confirmIos('Eliminare definitivamente questa richiesta?',
+      { title: 'Elimina richiesta', ico: '🗑', ok: 'Elimina', danger: true }).then(function (ok) {
+      if (!ok) return;
+      return deleteOne('richieste_reset', id).then(function () {
+        S.reset = S.reset.filter(function (x) { return String(x.__id) !== String(id); });
+        logAction('Richiesta reset eliminata', String(id));
+        toast('Richiesta eliminata', 'ok');
+        return loadReset();
+      }).then(function () { if (S.section === 'reset') render(); });
+    }).catch(function (e) { toast('Errore: ' + (e && e.message ? e.message : e), 'err'); });
+  }
+
+  /* ══════════════════════════════════════════════════════════════════
      6 · TELECOMANDO GLOBALE (config/app)
      ══════════════════════════════════════════════════════════════════ */
   function viewRemote() {
@@ -2393,6 +2545,11 @@
     broadcastTest: broadcastTest,
     riaccodaPush: riaccodaPush,
     eliminaPush: eliminaPush,
+    /* 5b · Richieste reset password */
+    refreshReset: refreshReset,
+    resetApprova: resetApprova,
+    resetIgnora: resetIgnora,
+    resetElimina: resetElimina,
     /* 6 · Telecomando */
     salvaBanner: salvaBanner,
     salvaManutenzione: salvaManutenzione,

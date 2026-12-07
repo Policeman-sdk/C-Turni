@@ -10997,5 +10997,274 @@ html.sa-maint-on body{ overflow: hidden !important; }
   appearance: none; -webkit-appearance: none;
 }
 
+/* ══════════════════════════════════════════════════════════════════════
+   §56 · RECUPERO PASSWORD · GRADO IN DASHBOARD · ELEMENTI CONDIVISI
+   ══════════════════════════════════════════════════════════════════════ */
+/* Link "Password dimenticata?" sotto il form di login */
+.auth-forgot{
+  display: block; width: 100%; margin-top: 14px;
+  background: none; border: 0; padding: 8px 4px;
+  color: var(--blue); font-size: 13px; font-weight: 700;
+  text-align: center; cursor: pointer;
+  appearance: none; -webkit-appearance: none;
+  text-decoration: underline; text-underline-offset: 3px;
+}
+.auth-forgot:active{ opacity: .6; }
+
+/* Badge rosso della riga Console Superadmin (richieste reset in attesa) */
+.sa-reset-badge{
+  display: none;
+  align-items: center; justify-content: center;
+  min-width: 20px; height: 20px; padding: 0 6px; margin-right: 6px;
+  border-radius: 999px;
+  background: var(--red, #e0393e); color: #fff;
+  font-size: 11px; font-weight: 900; line-height: 1;
+  box-shadow: 0 2px 6px rgba(224,57,62,.35);
+}
+
+/* Alert in cima alla Panoramica Superadmin (richieste reset password) */
+.sa-alert{
+  display: flex; align-items: center; gap: 10px;
+  margin: 0 0 14px; padding: 12px 13px;
+  border-radius: 16px;
+  border: 0.5px solid rgba(224,57,62,.42);
+  background: rgba(224,57,62,.12);
+}
+.sa-alert-ico{ font-size: 20px; flex-shrink: 0; }
+.sa-alert-main{ min-width: 0; flex: 1; }
+.sa-alert-t{ font-size: 13px; font-weight: 800; color: var(--txt); }
+.sa-alert-s{ font-size: 11px; color: var(--ios-label2, var(--txt2)); line-height: 1.4; }
+
+/* Hint iOS nelle sheet (nuovi modali) */
+.ios-hint{
+  font-size: 11.5px; line-height: 1.55; color: var(--txt2);
+  background: rgba(41,121,255,.07);
+  border: 1px solid rgba(41,121,255,.16);
+  border-radius: 12px; padding: 10px 12px;
+}
+.ios-static{
+  min-height: 44px; display: flex; align-items: center;
+  padding: 0 12px; border: 1px solid var(--border); border-radius: 12px;
+  background: var(--bg2); font-size: 13px; color: var(--txt2);
+}
+.beta-badge{
+  display: inline-block; margin-left: 6px; padding: 1px 6px;
+  border-radius: 6px; background: rgba(124,77,255,.18); color: #7c4dff;
+  font-size: 9px; font-weight: 900; letter-spacing: .6px; vertical-align: middle;
+}
+
+/* §56.1 — GRADO: sempre accanto all'avatar, MAI sotto */
+#dash-hero-head{ align-items: center !important; }
+#dash-hero-head .hero-ava-wrap{
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 8px !important;
+  flex-wrap: nowrap !important;
+  flex-shrink: 0 !important;
+}
+#dash-hero-head .hero-grade-badge{
+  order: 2 !important;
+  flex: 0 0 auto !important;
+  max-height: 30px !important;
+  padding: 0 !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  overflow: visible !important;
+}
+#dash-hero-head #hero-grade-img,
+#dash-hero-head .hero-grade-img{
+  height: 26px !important;
+  min-height: 24px !important;
+  max-height: 28px !important;
+  width: auto !important;
+  max-width: 96px !important;
+  object-fit: contain !important;
+  display: block !important;
+  margin: 0 !important;
+  filter: drop-shadow(0 2px 5px rgba(0,0,0,.42));
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   §57 · AGENDA iOS 27 — accordion Inset Grouped (Avvisi · Appuntamenti · Compiti)
+   Solo proprietà GPU per le animazioni (transform/opacity).
+   ══════════════════════════════════════════════════════════════════════ */
+#pag-ag .ag-acc{
+  background: var(--ios-card-bg);
+  border: 0.5px solid var(--ios-sep);
+  border-radius: 16px;
+  margin: 0 0 12px;
+  overflow: hidden;
+  box-shadow: none;
+}
+#pag-ag .ag-acc-head{
+  display: flex; align-items: center; gap: 11px;
+  width: 100%; min-height: 58px;
+  padding: 11px 13px;
+  background: transparent; border: 0;
+  text-align: left; cursor: pointer;
+  appearance: none; -webkit-appearance: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+#pag-ag .ag-acc-head:active{ background: rgba(127,127,127,.08); }
+#pag-ag .ag-acc-ico{
+  width: 34px; height: 34px; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 11px; font-size: 17px;
+  background: rgba(127,127,127,.12);
+}
+#pag-ag .ag-acc-ico-gold{ background: rgba(212,175,55,.16); }
+#pag-ag .ag-acc-ico-blue{ background: rgba(41,121,255,.14); }
+#pag-ag .ag-acc-ico-green{ background: rgba(52,199,89,.15); }
+#pag-ag .ag-acc-tt{ display: flex; flex-direction: column; min-width: 0; flex: 1; }
+#pag-ag .ag-acc-title{
+  font-size: 14px; font-weight: 800; color: var(--txt); letter-spacing: -.1px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+#pag-ag .ag-acc-sub{
+  font-size: 11px; color: var(--ios-label2, var(--txt2));
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+#pag-ag .ag-acc-badge{
+  min-width: 22px; height: 22px; padding: 0 6px; flex-shrink: 0;
+  border-radius: 999px;
+  background: var(--surface-tint, rgba(127,127,127,.16));
+  color: var(--txt2);
+  font-size: 11px; font-weight: 800; line-height: 22px; text-align: center;
+}
+#pag-ag .ag-acc-badge.hot{ background: var(--red); color: #fff; }
+#pag-ag .ag-acc-chev{
+  flex-shrink: 0; font-size: 17px; color: var(--txt3);
+  transform-origin: 50% 50%;
+  transition: transform .26s cubic-bezier(.34,1.56,.64,1);
+}
+#pag-ag .ag-acc.collapsed .ag-acc-chev{ transform: rotate(90deg); }
+#pag-ag .ag-acc.collapsed .ag-acc-body{ display: none; }
+#pag-ag .ag-acc-body{ padding: 0 13px 12px; }
+#pag-ag .ag-acc-toolbar{
+  display: flex; justify-content: flex-end; gap: 8px; margin-bottom: 8px;
+}
+#pag-ag .ag-acc-new{
+  background: var(--ios-accent, var(--blue)); color: #fff;
+  border: 0; border-radius: 999px; padding: 7px 14px;
+  font-size: 12px; font-weight: 800; cursor: pointer;
+  appearance: none; -webkit-appearance: none;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.28);
+}
+#pag-ag .ag-acc-new:active{ transform: scale(.96); }
+/* Pulsante ✏️ di modifica nelle tre categorie (iOS 27) */
+.ag-edit-btn{
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 34px; min-height: 34px; padding: 0 9px;
+  border-radius: 10px; border: 0.5px solid var(--ios-sep);
+  background: var(--surface-tint, rgba(127,127,127,.12));
+  color: var(--txt); font-size: 14px; cursor: pointer;
+  appearance: none; -webkit-appearance: none; flex-shrink: 0;
+}
+.ag-edit-btn:active{ transform: scale(.94); }
+
+/* ══════════════════════════════════════════════════════════════════════
+   §58 · OCR IMPORT TURNI (BETA)
+   ══════════════════════════════════════════════════════════════════════ */
+.ocr-src{ display: flex; gap: 8px; margin: 12px 0; }
+.ocr-pick{
+  flex: 1 1 0; min-width: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  gap: 6px; min-height: 46px; padding: 0 10px;
+  border-radius: 14px; border: 0.5px dashed var(--ios-sep);
+  background: var(--ios-card-elevated, var(--bg2));
+  color: var(--txt); font-size: 12.5px; font-weight: 800;
+  cursor: pointer; text-align: center;
+  appearance: none; -webkit-appearance: none;
+}
+.ocr-pick:active{ transform: scale(.98); }
+.ocr-preview{
+  width: 100%; max-height: 220px; object-fit: contain;
+  border-radius: 14px; border: 0.5px solid var(--ios-sep);
+  background: var(--ios-grouped-bg, var(--bg2));
+  margin: 0 0 10px;
+}
+.ocr-progress-wrap{ margin: 4px 0 12px; }
+.ocr-progress{
+  height: 8px; border-radius: 99px; overflow: hidden;
+  background: var(--ios-grouped-bg, var(--bg2));
+  border: 0.5px solid var(--ios-sep);
+}
+.ocr-progress-bar{
+  height: 100%; width: 0;
+  background: linear-gradient(90deg, var(--ios-accent, var(--blue)), var(--teal, #00bcd4));
+  transition: width .2s linear;
+}
+.ocr-progress-lbl{
+  font-size: 11px; color: var(--ios-label2, var(--txt2));
+  margin-top: 6px; text-align: center;
+}
+.ocr-rows{ display: flex; flex-direction: column; gap: 7px; margin-top: 10px; }
+.ocr-row{
+  display: flex; align-items: center; gap: 8px;
+  padding: 9px 10px;
+  border-radius: 13px; border: 0.5px solid var(--ios-sep);
+  background: var(--ios-card-elevated, var(--bg2));
+}
+.ocr-row.off{ opacity: .45; }
+.ocr-row input[type="checkbox"]{ width: 18px; height: 18px; flex-shrink: 0; accent-color: var(--ios-accent, var(--blue)); }
+.ocr-row .ocr-sel, .ocr-row .ocr-code{
+  min-height: 34px; padding: 6px 8px; border-radius: 9px;
+  border: 0.5px solid var(--ios-sep);
+  background: var(--ios-grouped-bg, var(--bg));
+  color: var(--txt); font-size: 12px; font-family: inherit;
+  appearance: none; -webkit-appearance: none; min-width: 0;
+}
+.ocr-row .ocr-sel{ flex: 1 1 45%; }
+.ocr-row .ocr-code{ flex: 0 0 74px; font-weight: 800; text-align: center; }
+.ocr-row .ocr-warn{ font-size: 10px; color: var(--ios-orange, #d98300); }
+.ocr-empty{
+  padding: 16px 12px; text-align: center;
+  font-size: 12px; color: var(--ios-label2, var(--txt2));
+  border: 0.5px dashed var(--ios-sep); border-radius: 13px;
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   §59 · CONDIVISIONE WHATSAPP — selettore periodo iOS 27
+   ══════════════════════════════════════════════════════════════════════ */
+.wa-seg{
+  display: flex; gap: 4px; padding: 4px;
+  border-radius: 12px; background: var(--ios-grouped-bg, var(--bg2));
+  border: 0.5px solid var(--ios-sep);
+  margin-bottom: 10px;
+}
+.wa-seg-btn{
+  flex: 1 1 0; min-height: 36px; padding: 6px 8px;
+  border: 0; border-radius: 9px; background: transparent;
+  color: var(--ios-label2, var(--txt2));
+  font-size: 12.5px; font-weight: 800; cursor: pointer;
+  appearance: none; -webkit-appearance: none;
+  transition: background .18s, color .18s;
+}
+.wa-seg-btn.on{
+  background: var(--ios-card-bg, var(--card));
+  color: var(--txt);
+  box-shadow: 0 1px 4px rgba(0,0,0,.16);
+}
+.wa-date-row{
+  display: flex; align-items: center; gap: 8px; margin-bottom: 10px;
+}
+.wa-range{
+  flex: 1; text-align: center;
+  font-size: 12.5px; font-weight: 800; color: var(--txt);
+}
+.wa-preview{
+  margin: 0; padding: 12px;
+  max-height: 240px; overflow: auto;
+  border-radius: 13px; border: 0.5px solid var(--ios-sep);
+  background: var(--ios-grouped-bg, var(--bg2));
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11.5px; line-height: 1.55;
+  white-space: pre-wrap; word-break: break-word;
+  color: var(--txt);
+}
+
 
 

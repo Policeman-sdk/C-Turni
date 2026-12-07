@@ -4,14 +4,14 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no,viewport-fit=cover,interactive-widget=resizes-content">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>C-TURNI v5.13.4</title>
+<title>C-TURNI v5.14.0</title>
 <link rel="manifest" href="manifest.json">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="C-Turni">
 <meta name="theme-color" content="#0d1b2a" id="theme-color-meta">
 <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%230d1b2a'/%3E%3Cpolygon points='50,12 56,32 76,32 60,44 66,64 50,52 34,64 40,44 24,32 44,32' fill='%23c8a84b'/%3E%3Ctext x='50' y='88' text-anchor='middle' font-size='28' font-weight='900' font-family='Arial,sans-serif' fill='%23ffffff' letter-spacing='2'%3ECT%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=5.13.4-sa2">
+<link rel="stylesheet" href="style.css?v=5.14.0">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 </head>
 <body>
@@ -198,6 +198,10 @@
         onclick="AuthModule.login(document.getElementById('auth-email').value,document.getElementById('auth-pass').value)">
         🔒 Accedi
       </button>
+
+      <!-- §56 · Recupero password (richiesta inviata al Superadmin) -->
+      <button type="button" id="auth-forgot" class="auth-forgot"
+        onclick="apriResetPassword()">Password dimenticata?</button>
 
     </div>
 
@@ -660,7 +664,7 @@
               <div class="wdg-hdr">
                 <span class="wdg-lbl">✅ Promemoria</span>
                 <div style="display:flex;gap:6px">
-                  <button class="btn btn-sm" onclick="openM('m-todo')" style="width:auto;font-size:10px;padding:3px 10px">+ Nuovo</button>
+                  <button class="btn btn-sm" onclick="apriNuovoTodo()" style="width:auto;font-size:10px;padding:3px 10px">+ Nuovo</button>
                   <button class="btn btn-sm" onclick="vaiTodo()" style="width:auto;font-size:10px;padding:3px 10px">Vedi tutti ›</button>
                 </div>
               </div>
@@ -810,60 +814,84 @@
       <div id="pag-ag" class="pag">
         <div class="ag-ios-head">
           <div class="ag-ios-title">Agenda</div>
-          <div class="ag-ios-sub">Appuntamenti e promemoria</div>
+          <div class="ag-ios-sub">Avvisi, appuntamenti e compiti</div>
         </div>
 
         <!-- 1 · SMART LISTS 2x2 (filtri) -->
         <div id="ag-ios-tiles" class="ios-tile-grid"></div>
 
-        <!-- 2 · AVVISI DEL COMANDANTE (condizionale) -->
-        <section id="ag-section-avvisi" class="ag-hero-avvisi" aria-label="Avvisi del Comandante">
-          <div class="ag-hero-head">
-            <div class="ag-hero-icon" aria-hidden="true">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <path d="M3 10v4l14 5V5L3 10z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
-                <path d="M17 9a3 3 0 010 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-                <path d="M6 14.5V17a2 2 0 002 2h1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-              </svg>
+        <!-- 2 · AVVISI DEL COMANDANTE — accordion iOS 27 -->
+        <section id="ag-section-avvisi" class="ag-acc" aria-label="Avvisi del Comandante">
+          <button type="button" class="ag-acc-head" id="ag-acc-btn-avvisi"
+            aria-expanded="true" aria-controls="ag-acc-body-avvisi" onclick="toggleAgAcc('avvisi')">
+            <span class="ag-acc-ico ag-acc-ico-gold" aria-hidden="true">📣</span>
+            <span class="ag-acc-tt">
+              <span class="ag-acc-title">Avvisi del Comandante</span>
+              <span class="ag-acc-sub">Disposizioni di servizio del reparto</span>
+            </span>
+            <span class="ag-acc-badge" id="ag-avvisi-count">0</span>
+            <span class="ag-acc-chev" id="ag-acc-chev-avvisi" aria-hidden="true">›</span>
+          </button>
+          <div class="ag-acc-body" id="ag-acc-body-avvisi">
+            <div class="ag-acc-toolbar">
+              <button id="ag-avvisi-nuovo" onclick="apriBacheca()"
+                style="display:none;align-items:center;gap:6px;background:var(--ios-accent);color:#fff;border:none;border-radius:999px;padding:7px 14px;font-size:12px;font-weight:700;cursor:pointer;appearance:none;-webkit-appearance:none;box-shadow:inset 0 1px 0 rgba(255,255,255,.30)">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>
+                Nuovo avviso
+              </button>
             </div>
-            <div class="ag-hero-titles">
-              <div class="ag-hero-kicker">📣 Avvisi del Comandante <span id="ag-avvisi-count"></span></div>
-              <div class="ag-hero-sub">Disposizioni di servizio del reparto</div>
-            </div>
-            <button id="ag-avvisi-nuovo" onclick="apriBacheca()" style="display:none;align-items:center;gap:6px;background:var(--ios-accent);color:#fff;border:none;border-radius:999px;padding:7px 14px;font-size:12px;font-weight:700;cursor:pointer;appearance:none;-webkit-appearance:none;box-shadow:inset 0 1px 0 rgba(255,255,255,.30);flex-shrink:0">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>
-              Nuovo
-            </button>
-          </div>
-          <div id="agenda-avvisi-list"></div>
-        </section>
-
-        <!-- 3 · APPUNTAMENTI (Apple Calendar List) -->
-        <section id="ag-section-agenda">
-          <div class="ag-sec-head">
-            <span class="ag-sec-title">APPUNTAMENTI</span>
-            <button class="ag-sec-btn" onclick="openM('m-agenda')">+ Nuovo</button>
-          </div>
-          <div id="agenda-list-pg"></div>
-          <div id="agenda-condivisa-wrap-pg" style="display:none">
-            <div class="ag-sec-sub">👥 Dal reparto</div>
-            <div id="agenda-condivisa-list-pg"></div>
+            <div id="agenda-avvisi-list"></div>
           </div>
         </section>
 
-        <!-- 4 · COMPITI (Apple Reminders) -->
-        <section id="ag-section-compiti">
-          <div class="ag-sec-head">
-            <span class="ag-sec-title">COMPITI</span>
-            <button class="ag-sec-btn" onclick="openM('m-todo')">+ Nuovo</button>
+        <!-- 3 · APPUNTAMENTI — accordion iOS 27 -->
+        <section id="ag-section-agenda" class="ag-acc">
+          <button type="button" class="ag-acc-head" id="ag-acc-btn-agenda"
+            aria-expanded="true" aria-controls="ag-acc-body-agenda" onclick="toggleAgAcc('agenda')">
+            <span class="ag-acc-ico ag-acc-ico-blue" aria-hidden="true">📅</span>
+            <span class="ag-acc-tt">
+              <span class="ag-acc-title">Appuntamenti</span>
+              <span class="ag-acc-sub">Eventi in programma</span>
+            </span>
+            <span class="ag-acc-badge" id="ag-app-count">0</span>
+            <span class="ag-acc-chev" id="ag-acc-chev-agenda" aria-hidden="true">›</span>
+          </button>
+          <div class="ag-acc-body" id="ag-acc-body-agenda">
+            <div class="ag-acc-toolbar">
+              <button class="ag-acc-new" onclick="apriNuovoAgenda()">+ Nuovo</button>
+            </div>
+            <div id="agenda-list-pg"></div>
+            <div id="agenda-condivisa-wrap-pg" style="display:none">
+              <div class="ag-sec-sub">👥 Dal reparto</div>
+              <div id="agenda-condivisa-list-pg"></div>
+            </div>
           </div>
-          <div id="todo-list-ag"></div>
-          <div id="ag-list-completati-wrap" style="display:none">
-            <button class="ag-completed-toggle" onclick="_agToggleCompletati()">
-              <span>Completati (<span id="ag-completed-count">0</span>)</span>
-              <span id="ag-completed-arrow">›</span>
-            </button>
-            <div id="ag-list-completati" style="display:none"></div>
+        </section>
+
+        <!-- 4 · COMPITI — accordion iOS 27 -->
+        <section id="ag-section-compiti" class="ag-acc">
+          <button type="button" class="ag-acc-head" id="ag-acc-btn-compiti"
+            aria-expanded="true" aria-controls="ag-acc-body-compiti" onclick="toggleAgAcc('compiti')">
+            <span class="ag-acc-ico ag-acc-ico-green" aria-hidden="true">✅</span>
+            <span class="ag-acc-tt">
+              <span class="ag-acc-title">Compiti</span>
+              <span class="ag-acc-sub">To-Do da completare</span>
+            </span>
+            <span class="ag-acc-badge" id="ag-td-count">0</span>
+            <span class="ag-acc-chev" id="ag-acc-chev-compiti" aria-hidden="true">›</span>
+          </button>
+          <div class="ag-acc-body" id="ag-acc-body-compiti">
+            <div class="ag-acc-toolbar">
+              <button class="ag-acc-new" onclick="apriNuovoTodo()">+ Nuovo</button>
+            </div>
+            <div id="todo-list-ag"></div>
+            <div id="ag-list-completati-wrap" style="display:none">
+              <button class="ag-completed-toggle" onclick="_agToggleCompletati()">
+                <span>Completati (<span id="ag-completed-count">0</span>)</span>
+                <span id="ag-completed-arrow">›</span>
+              </button>
+              <div id="ag-list-completati" style="display:none"></div>
+            </div>
           </div>
         </section>
 
@@ -988,23 +1016,27 @@
             </div>
           </div>
 
-          <!-- Password -->
+          <!-- §56 · Cambio password (Firebase Auth) -->
           <div class="m3-row tap" onclick="toggleImpSec('sec-pwd','arr-pwd')">
-            <div class="m3-row-ico" style="background:rgba(200,16,46,.12)">🔒</div>
-            <div class="m3-row-body"><div class="m3-row-title">Password</div><div class="m3-row-sub">Cambia la password di accesso</div></div>
+            <div class="m3-row-ico" style="background:rgba(200,16,46,.12)">🔑</div>
+            <div class="m3-row-body"><div class="m3-row-title">Cambia Password</div><div class="m3-row-sub">Imposta una nuova password di accesso</div></div>
             <div class="m3-row-right" id="arr-pwd">›</div>
           </div>
           <div id="sec-pwd" class="imp-sub">
             <div style="padding:14px;border-top:1px solid var(--border)">
-              <div class="fg" style="margin-bottom:10px"><label>Password attuale</label>
-                <div style="position:relative"><input type="password" class="fc" id="p-old" placeholder="" style="padding-right:44px"><button type="button" onclick="togPwd('p-old',this)" style="position:absolute;right:10px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;font-size:16px;color:var(--txt2);padding:4px;appearance:none;-webkit-appearance:none">👁</button></div></div>
+              <div class="ios-hint" style="margin-bottom:10px">La nuova password viene impostata subito sul tuo account Firebase. Se la sessione è troppo vecchia, Firebase chiederà di rientrare: in quel caso esci e accedi di nuovo, poi riprova.</div>
               <div class="fg" style="margin-bottom:10px"><label>Nuova password</label>
-                <div style="position:relative"><input type="password" class="fc" id="p-new" placeholder="" style="padding-right:44px"><button type="button" onclick="togPwd('p-new',this)" style="position:absolute;right:10px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;font-size:16px;color:var(--txt2);padding:4px;appearance:none;-webkit-appearance:none">👁</button></div></div>
-              <div class="fg" style="margin-bottom:10px"><label>Conferma</label>
-                <div style="position:relative"><input type="password" class="fc" id="p-cf" placeholder="" style="padding-right:44px"><button type="button" onclick="togPwd('p-cf',this)" style="position:absolute;right:10px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;font-size:16px;color:var(--txt2);padding:4px;appearance:none;-webkit-appearance:none">👁</button></div></div>
+                <div style="position:relative"><input type="password" class="fc" id="p-new" placeholder="min. 6 caratteri" autocomplete="new-password" style="padding-right:44px"><button type="button" onclick="togPwd('p-new',this)" style="position:absolute;right:10px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;font-size:16px;color:var(--txt2);padding:4px;appearance:none;-webkit-appearance:none">👁</button></div></div>
+              <div class="fg" style="margin-bottom:10px"><label>Conferma nuova password</label>
+                <div style="position:relative"><input type="password" class="fc" id="p-cf" placeholder="ripeti la password" autocomplete="new-password" style="padding-right:44px"><button type="button" onclick="togPwd('p-cf',this)" style="position:absolute;right:10px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;font-size:16px;color:var(--txt2);padding:4px;appearance:none;-webkit-appearance:none">👁</button></div></div>
+              <!-- campo legacy nascosto: mantenuto per compatibilità dei vecchi flussi locali -->
+              <input type="hidden" id="p-old" value="">
               <div id="pwd-err" class="emsg">Errore</div>
               <div id="pwd-ok" class="smsg">✓ Password aggiornata!</div>
-              <button class="btn btn-p btn-sm" style="width:auto" onclick="cambiaPwd()">🔒 Aggiorna</button>
+              <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <button class="btn btn-p btn-sm" style="width:auto" onclick="cambiaPwd()">🔑 Aggiorna password</button>
+                <button class="btn btn-g btn-sm" style="width:auto" onclick="apriResetPassword(true)">📨 Ho dimenticato la password</button>
+              </div>
             </div>
           </div>
 
@@ -1323,6 +1355,19 @@
             <div class="m3-row-right">›</div>
           </div>
 
+          <!-- Importa Excel -->
+          <div class="m3-row tap" onclick="document.getElementById('xi').click()" style="border-top:1px solid var(--border)">
+            <div class="m3-row-ico" style="background:rgba(0,229,255,.12)">📥</div>
+            <div class="m3-row-body"><div class="m3-row-title">Importa Excel</div><div class="m3-row-sub">Carica un file .xlsx con i turni</div></div>
+            <div class="m3-row-right">›</div>
+          </div>
+          <!-- §58 · Import turni da foto (OCR, BETA) -->
+          <div class="m3-row tap" onclick="apriOCRImport()" style="border-top:1px solid var(--border)">
+            <div class="m3-row-ico" style="background:rgba(124,77,255,.14)">📷</div>
+            <div class="m3-row-body"><div class="m3-row-title">Importa turni da foto <span class="beta-badge">BETA</span></div><div class="m3-row-sub">OCR dal foglio di servizio con revisione</div></div>
+            <div class="m3-row-right">›</div>
+          </div>
+
           <!-- Backup & Ripristino -->
           <div class="m3-row tap" onclick="toggleImpSec('sec-backup','arr-bk')">
             <div class="m3-row-ico" style="background:rgba(41,121,255,.12)">💾</div>
@@ -1376,7 +1421,6 @@
             <div id="changelog-imp-list"></div>
           </div>
             </div>
-          </div>
           <div class="m3-row tap" onclick="toggleImpSec('sec-guida','arr-guida')">
             <div class="m3-row-ico" style="background:rgba(0,188,212,.12)">📚</div>
             <div class="m3-row-body"><div class="m3-row-title">Guida interattiva</div><div class="m3-row-sub">Tutorial e aiuto per le funzioni</div></div>
@@ -1400,7 +1444,7 @@
           </div>
           <div class="m3-row tap" onclick="apriWhatsNew()">
             <div class="m3-row-ico" style="background:rgba(41,121,255,.12)">🛠</div>
-            <div class="m3-row-body"><div class="m3-row-title">Versione</div><div class="m3-row-sub" id="imp-ver-sub">C-TURNI v5.13.4 — Emanuele Di Leo</div></div>
+            <div class="m3-row-body"><div class="m3-row-title">Versione</div><div class="m3-row-sub" id="imp-ver-sub">C-TURNI v5.14.0 — Emanuele Di Leo</div></div>
             <div class="m3-row-right">›</div>
           </div>
           <div class="m3-row tap" onclick="_nfControllaAggiornamenti()" style="border-top:1px solid var(--border)">
@@ -1427,6 +1471,7 @@
             <div class="m3-row-right">›</div>
           </div>
         </div><!-- /isola info -->
+      </div><!-- /#pag-imp -->
 <!-- OVERLAY PENDING APPROVAZIONE -->
 <div id="overlay-pending" style="display:none;position:fixed;inset:0;z-index:99999;background:var(--bg);flex-direction:column;align-items:center;justify-content:center;padding:32px;text-align:center">
   <div style="font-size:64px;margin-bottom:16px">⏳</div>
@@ -1448,6 +1493,101 @@
     <div class="mfoo">
       <button class="btn btn-g btn-sm" onclick="closeM('m-guida')">Chiudi</button>
       <button class="btn btn-p btn-sm" id="guida-btn-azione" style="display:none;width:auto"></button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL RECUPERO PASSWORD (§56) -->
+<div class="modal" id="m-reset">
+  <div class="mbox">
+    <div class="mhan"></div>
+    <div class="mhd">
+      <div class="mtit">🔑 Recupero password</div>
+      <button class="mcl" onclick="closeM('m-reset')">✕</button>
+    </div>
+    <div class="mbod">
+      <div class="ios-hint">Inserisci l'email del tuo account. La richiesta arriva all'amministratore che approverà l'invio dell'email ufficiale di reset.</div>
+      <div class="fg" style="margin-bottom:10px"><label>Email *</label>
+        <input type="email" class="fc" id="rs-email" placeholder="mario.rossi@carabinieri.it" autocomplete="email"></div>
+      <div class="g2">
+        <div class="fg" style="margin-bottom:0"><label>Nome</label>
+          <input type="text" class="fc" id="rs-nome" placeholder="Mario" autocomplete="given-name"></div>
+        <div class="fg" style="margin-bottom:0"><label>Cognome</label>
+          <input type="text" class="fc" id="rs-cognome" placeholder="Rossi" autocomplete="family-name"></div>
+      </div>
+      <div id="rs-err" class="emsg">Inserisci un'email valida</div>
+      <div id="rs-ok" class="smsg">✓ Richiesta inviata all'amministratore</div>
+    </div>
+    <div class="mfoo">
+      <button class="btn btn-g btn-sm" onclick="closeM('m-reset')">Annulla</button>
+      <button class="btn btn-p btn-sm" id="rs-send" style="width:auto" onclick="inviaRichiestaReset()">📨 Richiedi reset</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL CONDIVISIONE WHATSAPP (§57) -->
+<div class="modal" id="m-wa-share">
+  <div class="mbox">
+    <div class="mhan"></div>
+    <div class="mhd">
+      <div class="mtit">💬 Condividi turni</div>
+      <button class="mcl" onclick="closeM('m-wa-share')">✕</button>
+    </div>
+    <div class="mbod">
+      <div class="wa-seg" id="wa-seg">
+        <button type="button" class="wa-seg-btn on" data-wa="giorno" onclick="waSelPeriodo('giorno')">Giorno</button>
+        <button type="button" class="wa-seg-btn" data-wa="settimana" onclick="waSelPeriodo('settimana')">Settimana</button>
+        <button type="button" class="wa-seg-btn" data-wa="mese" onclick="waSelPeriodo('mese')">Mese</button>
+      </div>
+      <div class="wa-date-row">
+        <button type="button" class="btn btn-g btn-sm" style="width:auto" onclick="waShift(-1)">‹</button>
+        <div id="wa-range" class="wa-range">—</div>
+        <button type="button" class="btn btn-g btn-sm" style="width:auto" onclick="waShift(1)">›</button>
+      </div>
+      <pre id="wa-preview" class="wa-preview"></pre>
+    </div>
+    <div class="mfoo">
+      <button class="btn btn-g btn-sm" onclick="waCopiaTesto()">📋 Copia testo</button>
+      <button class="btn btn-p btn-sm" style="width:auto" onclick="waCondividi()">💬 Condividi su WhatsApp</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL OCR IMPORT TURNI (§58 · BETA) -->
+<div class="modal" id="m-ocr">
+  <div class="mbox" style="max-width:560px">
+    <div class="mhan"></div>
+    <div class="mhd">
+      <div class="mtit">📷 Importa turni da foto <span class="beta-badge">BETA</span></div>
+      <button class="mcl" onclick="closeM('m-ocr')">✕</button>
+    </div>
+    <div class="mbod">
+      <div class="ios-hint">Scatta una foto del foglio di servizio (o scegli un'immagine). Il testo viene riconosciuto in italiano e poi <strong>devi sempre rivedere</strong> le righe prima del salvataggio.</div>
+      <div class="ocr-src">
+        <label class="ocr-pick">📷 Scatta foto
+          <input type="file" accept="image/*" capture="environment" onchange="ocrScegli(this)" style="display:none">
+        </label>
+        <label class="ocr-pick">🖼️ Dalla galleria
+          <input type="file" accept="image/*" onchange="ocrScegli(this)" style="display:none">
+        </label>
+      </div>
+      <img id="ocr-preview" class="ocr-preview" alt="" style="display:none">
+      <div id="ocr-progress-wrap" class="ocr-progress-wrap" style="display:none">
+        <div class="ocr-progress"><div id="ocr-progress-bar" class="ocr-progress-bar"></div></div>
+        <div id="ocr-progress-lbl" class="ocr-progress-lbl">Preparazione immagine…</div>
+      </div>
+      <div class="g2" id="ocr-date-wrap" style="display:none">
+        <div class="fg" style="margin-bottom:0"><label>Data del foglio</label>
+          <input type="date" class="fc" id="ocr-data" onchange="this.dataset.userEdited='1'"></div>
+        <div class="fg" style="margin-bottom:0"><label>Reparto</label>
+          <div class="ios-static" id="ocr-rep">—</div></div>
+      </div>
+      <div id="ocr-rows"></div>
+    </div>
+    <div class="mfoo">
+      <button class="btn btn-g btn-sm" onclick="closeM('m-ocr')">Chiudi</button>
+      <button class="btn btn-p btn-sm" id="ocr-confirm" style="width:auto;display:none"
+        onclick="ocrConferma()">✅ Conferma e importa turni</button>
     </div>
   </div>
 </div>
@@ -2680,6 +2820,15 @@ Seleziona i fogli Excel che vuoi importare. I fogli non selezionati verranno ign
         </div>
       </button>
 
+      <!-- §58 · Importa turni da foto (OCR, BETA) -->
+      <button onclick="chiudiFabSheet();setTimeout(apriOCRImport,220)" style="display:flex;align-items:center;gap:16px;width:100%;padding:14px 16px;background:var(--bg2);border:1px solid var(--border);border-radius:20px;cursor:pointer;appearance:none;-webkit-appearance:none;text-align:left;transition:background .15s;">
+        <span style="width:44px;height:44px;border-radius:14px;background:rgba(124,77,255,.14);display:flex;align-items:center;justify-content:center;font-size:22px;flex-shrink:0;">📷</span>
+        <div>
+          <div style="font-size:14px;font-weight:700;color:var(--txt);">Importa turni da foto <span class="beta-badge">BETA</span></div>
+          <div style="font-size:11px;color:var(--txt2);margin-top:2px;">Scatta o scegli una foto del foglio</div>
+        </div>
+      </button>
+
       <!-- Esporta PDF -->
       <button onclick="chiudiFabSheet();esportaPDF()" style="display:flex;align-items:center;gap:16px;width:100%;padding:14px 16px;background:var(--bg2);border:1px solid var(--border);border-radius:20px;cursor:pointer;appearance:none;-webkit-appearance:none;text-align:left;transition:background .15s;">
         <span style="width:44px;height:44px;border-radius:14px;background:rgba(242,69,61,.12);display:flex;align-items:center;justify-content:center;font-size:22px;flex-shrink:0;">📄</span>
@@ -2690,7 +2839,7 @@ Seleziona i fogli Excel che vuoi importare. I fogli non selezionati verranno ign
       </button>
 
       <!-- Nuovo Evento / To-Do -->
-      <button onclick="chiudiFabSheet();openM('m-todo')" style="display:flex;align-items:center;gap:16px;width:100%;padding:14px 16px;background:var(--bg2);border:1px solid var(--border);border-radius:20px;cursor:pointer;appearance:none;-webkit-appearance:none;text-align:left;transition:background .15s;">
+      <button onclick="chiudiFabSheet();setTimeout(apriNuovoTodo,220)" style="display:flex;align-items:center;gap:16px;width:100%;padding:14px 16px;background:var(--bg2);border:1px solid var(--border);border-radius:20px;cursor:pointer;appearance:none;-webkit-appearance:none;text-align:left;transition:background .15s;">
         <span style="width:44px;height:44px;border-radius:14px;background:rgba(255,209,102,.12);display:flex;align-items:center;justify-content:center;font-size:22px;flex-shrink:0;">📋</span>
         <div>
           <div style="font-size:14px;font-weight:700;color:var(--txt);">Nuovo Evento / To-Do</div>
@@ -2838,8 +2987,8 @@ function chiudiSheetGiorno() {
 <script src="db.js?v=1.0.0"></script>
 <script src="state.js?v=1.0.0"></script>
 <script src="Game/carabiniere-runner.js?v=2.0.0"></script>
-<script src="app.js?v=5.13.4-sa2"></script>
-<script type="module" src="firebase-manager.js?v=5.13.4-sa2"></script>
+<script src="app.js?v=5.14.0"></script>
+<script type="module" src="firebase-manager.js?v=5.14.0"></script>
 
 <!-- MODAL CONFIRM CUSTOM -->
 <div id="m-confirm" class="modal" style="z-index:99999">

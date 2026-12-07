@@ -2,16 +2,22 @@
 // §41 · VERSIONE APP + CHANGELOG — unico punto da aggiornare a ogni rilascio.
 // Deve restare allineato a: `?v=` in index.html e CACHE_NAME nel SW.
 // ══════════════════════════════════════════════════════════════════════
-var CT_APP_VERSION = '5.13.4';
+var CT_APP_VERSION = '5.14.0';
 var CT_CHANGELOG = {
   version: CT_APP_VERSION,
-  date: 'Novembre 2026',
+  date: 'Dicembre 2026',
   title: 'Novità in C-Turni',
   items: [
-    { icon: '👑', badge: 'Fix', title: 'Primo utente di reparto',
-      desc: 'Chi fonda un nuovo reparto diventa subito comandante approvato e crea il comando; i successivi entrano come addetti.' },
-    { icon: '🎖️', badge: 'Fix', title: 'Grado accanto alla foto',
-      desc: 'In Dashboard il grado è più grande e affiancato all\'avatar, mentre la pillola del reparto resta pulita.' }
+    { icon: '🔑', badge: 'Nuovo', title: 'Recupero password',
+      desc: 'Dalla schermata di accesso invii la richiesta all\'amministratore; in Impostazioni puoi cambiare la password in pochi tap.' },
+    { icon: '📋', badge: 'Nuovo', title: 'Agenda iOS 27',
+      desc: 'Avvisi, Appuntamenti e Compiti in sezioni apribili con contatori: ora puoi modificare ogni voce con ✏️.' },
+    { icon: '📷', badge: 'BETA', title: 'Scanner OCR turni',
+      desc: 'Importa i turni da una foto del foglio di servizio: riconoscimento in italiano e revisione prima del salvataggio.' },
+    { icon: '💬', badge: 'Nuovo', title: 'WhatsApp: giorno, settimana o mese',
+      desc: 'Scegli l\'intervallo da condividere con anteprima del testo, oppure copialo negli appunti.' },
+    { icon: '⏰', badge: 'Fix', title: 'Puntualità e stile',
+      desc: 'Notifiche dei turni più puntuali (fuso orario locale e invio immediato), grado affiancato all\'avatar e sezione Info uniformata.' }
   ]
 };
 
@@ -1367,6 +1373,13 @@ function _isComandanteUI(){
 // vengono nemmeno generati (controllo applicato anche in fase di azione).
 function _isAvvisiEditor(){
   var me = lsG('ct_me', null);
+  /* §57 — il Superadmin (UID-locked) può sempre modificare la bacheca,
+     qualunque sia il ruolo del suo profilo di reparto. */
+  try {
+    var sess = lsG('ct_session', null) || {};
+    var uid = String(sess.userId || (me && me.uid) || '');
+    if(uid === '37YGzwsnLMRbsNEhi5sgzVP5Ixx1') return true;
+  } catch(e){}
   return !!(me && (me.ruolo === 'comandante' || me.ruolo === 'vice' || me.ruolo === 'superadmin' || me.id === 1));
 }
 // Uid dell'utente corrente — chiave delle conferme di lettura
@@ -1971,7 +1984,12 @@ function renderAvvisiAgenda(){
   var btnNuovo = document.getElementById('ag-avvisi-nuovo');
   if(btnNuovo) btnNuovo.style.display = cmd ? 'inline-flex' : 'none';
   var cnt = document.getElementById('ag-avvisi-count');
-  if(cnt) cnt.textContent = arr.length ? ('(' + arr.length + ')') : '';
+  if(cnt){
+    cnt.textContent = String(arr.length);
+    var _hot = arr.some(function(a){ return !!a.urgente; });
+    if(cnt.classList) cnt.classList.toggle('hot', _hot);
+    cnt.style.display = arr.length ? '' : 'none';
+  }
   // La hero card in cima all'Agenda non deve mai lasciare "spazio vuoto":
   // se non ci sono avvisi si nasconde del tutto (la pagina parte pulita),
   // ma resta visibile quando l'utente filtra esplicitamente su "Avvisi",
@@ -3088,7 +3106,8 @@ function _nfNotifQueueRebuild(_force){
             title: '⏰ C-Turni — Turno ' + cod,
             body: 'Inizio alle ' + orStr + (t.orario ? ' · ' + t.orario : ''),
             url: './index.html#cal', tipo: 'turno',
-            refId: String(t.id || ''), dataISO: ds
+            refId: String(t.id || ''), dataISO: ds,
+            ora: orStr, startTs: at.getTime()
           });
         });
       }
@@ -3126,6 +3145,8 @@ function _nfNotifVerify(j){
     var settled = false;
     var done = function(v){ if(!settled){ settled = true; resolve(v); } };
     var timer = setTimeout(function(){ done(true); }, 2500);
+    /* §60 — se il turno è già iniziato non c'è nulla da notificare */
+    if(_nfJobPassato(j)){ clearTimeout(timer); done(false); return; }
     try {
       if(j.tipo !== 'turno'){ clearTimeout(timer); done(true); return; }
       if(!navigator.onLine){ clearTimeout(timer); done(true); return; }
@@ -3156,6 +3177,21 @@ function _nfNotifVerify(j){
   });
 }
 
+/* §60 — il turno è già iniziato? In quel caso la notifica è inutile. */
+function _nfJobPassato(j){
+  try {
+    if(!j || j.tipo !== 'turno') return false;
+    var startTs = Number(j.startTs) || 0;
+    if(!startTs && j.dataISO && j.ora){
+      var p = String(j.ora).split(':');
+      var d = new Date(String(j.dataISO).replace(/-/g, '/'));
+      d.setHours(parseInt(p[0], 10) || 0, parseInt(p[1], 10) || 0, 0, 0);
+      startTs = d.getTime();
+    }
+    return startTs > 0 && startTs <= Date.now();
+  } catch(e){ return false; }
+}
+
 /* Esegue la coda: dedupe → verifica → notifica */
 function _nfNotifQueueRun(_force){
   try {
@@ -3169,6 +3205,8 @@ function _nfNotifQueueRun(_force){
       return due.reduce(function(ch, j){
         return ch.then(function(){
           if(_nfNotifSeen(j.tag)) return;
+          /* §60 — niente notifiche per turni già iniziati */
+          if(_nfJobPassato(j)){ _nfNotifMark(j.tag); return; }
           return _nfNotifVerify(j).then(function(res){
             if(res === false){ _nfNotifMark(j.tag); return; }
             var job = (res && typeof res === 'object') ? res : j;
@@ -3184,14 +3222,24 @@ var _nfNotifStarted = false;
 function _nfNotifQueueStart(){
   if(_nfNotifStarted) return;
   _nfNotifStarted = true;
-  var run = function(){ try { _nfNotifQueueRun(); } catch(e){} };
-  setTimeout(function(){ _nfNotifQueueRebuild().then(run); }, 4000);
+  var rebuildAndRun = function(){
+    try { _nfNotifQueueRebuild().then(function(){ try { _nfNotifQueueRun(); } catch(e){} }); }
+    catch(e){ try { _nfNotifQueueRun(); } catch(e2){} }
+  };
+  setTimeout(rebuildAndRun, 2500);
   document.addEventListener('visibilitychange', function(){
-    if(document.visibilityState === 'visible') _nfNotifQueueRebuild().then(run);
+    if(document.visibilityState === 'visible') rebuildAndRun();
   });
+  /* §60 — al rientro in primo piano / al ritorno della rete: invio immediato */
+  window.addEventListener('focus', function(){ rebuildAndRun(); });
+  window.addEventListener('online', function(){ rebuildAndRun(); });
+  window.addEventListener('pageshow', function(){ rebuildAndRun(); });
+  /* §60 — polling leggero a 30s SOLO con app visibile */
   setInterval(function(){
-    if(document.visibilityState === 'visible') run();
-  }, 5 * 60 * 1000);
+    if(document.visibilityState === 'visible'){
+      try { _nfNotifQueueRun(); } catch(e){}
+    }
+  }, 30 * 1000);
   try {
     if('serviceWorker' in navigator){
       navigator.serviceWorker.ready.then(function(reg){
@@ -6055,7 +6103,8 @@ function salvaTodo(){
   if(!tit){err.classList.add("on");return;}
   var oraEl=document.getElementById("td-ora");
   var ora=oraEl?oraEl.value:"";
-  var item={id:Date.now(),tit:tit,note:document.getElementById("td-note").value.trim(),
+  var _editTd = window._tdEditId || null;
+  var item={id:(_editTd || Date.now()),tit:tit,note:document.getElementById("td-note").value.trim(),
     prio:document.getElementById("td-prio").value,data:document.getElementById("td-data").value||"",
     ora:ora,ricor:document.getElementById("td-ricor").value||"",done:false};
   var condividi = document.getElementById('td-condividi') && document.getElementById('td-condividi').checked;
@@ -6091,11 +6140,24 @@ function salvaTodo(){
     }
   }
   if(!assegnamento){
-    var TD=lsG("ct_td",[]);TD.push(item);lsS("ct_td",TD);
+    var TD=lsG("ct_td",[]);
+    var _idxTd = -1;
+    if(_editTd){
+      for(var _ti=0; _ti<TD.length; _ti++){ if(String(TD[_ti].id)===String(_editTd)){ _idxTd=_ti; break; } }
+    }
+    if(_idxTd >= 0){
+      item.done = !!TD[_idxTd].done;
+      TD[_idxTd] = Object.assign({}, TD[_idxTd], item);
+      item = TD[_idxTd];
+    } else {
+      TD.push(item);
+    }
+    lsS("ct_td",TD);
     if(window.FirebaseModule)window.FirebaseModule.saveTodo(TD);
     schedulaNotifTodo(item);
     if(ora&&item.data)_schedulaNotifPrecisa("\u23F0 To-Do: "+tit,item.data,ora);
   }
+  window._tdEditId = null;
   closeM("m-todo");renderTodo();
   if(typeof renderTodoAg === 'function') renderTodoAg(_tdFiltroAg);
   if(typeof renderWidgetTodo === 'function') renderWidgetTodo();
@@ -6143,7 +6205,7 @@ function salvaAgenda(){
   var tit=document.getElementById("ag-tit").value.trim(),dt=document.getElementById("ag-data").value;
   var err=document.getElementById("agenda-err");err.classList.remove("on");
   if(!tit||!dt){err.classList.add("on");return;}
-  var item={id:Date.now(),tit:tit,data:dt,ora:document.getElementById("ag-ora").value||"",
+  var item={id:(window._agEditId || Date.now()),tit:tit,data:dt,ora:document.getElementById("ag-ora").value||"",
     luogo:document.getElementById("ag-luogo").value.trim()||"",note:document.getElementById("ag-note").value.trim()||"",
     notif:parseInt(document.getElementById("ag-notif").value)||0};
   var condividi = document.getElementById('ag-condividi') && document.getElementById('ag-condividi').checked;
@@ -6179,10 +6241,24 @@ function salvaAgenda(){
     }
   }
   if(!assegnamento){
-    var AG=lsG("ct_ag",[]);AG.push(item);AG.sort(function(a,b){return a.data>b.data?1:-1;});lsS("ct_ag",AG);
+    var AG=lsG("ct_ag",[]);
+    var _editAg = window._agEditId || null;
+    var _idxAg = -1;
+    if(_editAg){
+      for(var _ai=0; _ai<AG.length; _ai++){ if(String(AG[_ai].id)===String(_editAg)){ _idxAg=_ai; break; } }
+    }
+    if(_idxAg >= 0){
+      if(!condividi) item.condiviso = false;
+      AG[_idxAg] = Object.assign({}, AG[_idxAg], item);
+      item = AG[_idxAg];
+    } else {
+      AG.push(item);
+    }
+    AG.sort(function(a,b){return a.data>b.data?1:-1;});lsS("ct_ag",AG);
     if(item.notif>0)schedulaNotifAgenda(item);
     if(window.FirebaseModule) window.FirebaseModule.saveAgenda(AG).catch(function(){});
   }
+  window._agEditId = null;
   closeM("m-agenda");renderAgenda();
   if(typeof renderAgendaPg === 'function') renderAgendaPg();
   if(typeof renderWidgetAgenda === 'function') renderWidgetAgenda();
@@ -6468,8 +6544,125 @@ function _agToggleCompletati(){
   if(arr) arr.style.transform = open ? '' : 'rotate(90deg)';
 }
 
+/* ── §57 · AGENDA iOS 27 — accordion + modifica completa ─────────────
+   Tre sezioni apribili (Avvisi · Appuntamenti · Compiti) con stato
+   memorizzato in `ct_ag_acc`. Le modifiche riusano i modali esistenti,
+   precompilati, senza duplicare dati. */
+var _agAccKeys = ['avvisi', 'agenda', 'compiti'];
+function _agAccLoad(){
+  try { return lsG('ct_ag_acc', {}) || {}; } catch(e){ return {}; }
+}
+function _agAccApply(){
+  var st = _agAccLoad();
+  _agAccKeys.forEach(function(k){
+    var sec = document.getElementById('ag-section-' + k);
+    var btn = document.getElementById('ag-acc-btn-' + k);
+    var collapsed = st[k] === false;      // default: sezione aperta
+    if(sec) sec.classList.toggle('collapsed', collapsed);
+    if(btn) btn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+  });
+}
+function toggleAgAcc(key){
+  if(_agAccKeys.indexOf(key) === -1) return;
+  var sec = document.getElementById('ag-section-' + key);
+  if(!sec) return;
+  var collapsed = !sec.classList.contains('collapsed');
+  sec.classList.toggle('collapsed', collapsed);
+  var btn = document.getElementById('ag-acc-btn-' + key);
+  if(btn) btn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+  var st = _agAccLoad();
+  st[key] = !collapsed;
+  try { lsS('ct_ag_acc', st); } catch(e){}
+  try { haptic('light'); } catch(e){}
+}
+function _agBadge(id, n, hot){
+  var el = document.getElementById(id);
+  if(!el) return;
+  var num = Number(n) || 0;
+  el.textContent = String(num);
+  el.classList.toggle('hot', !!hot);
+  /* iOS 27: il badge numerico compare solo se c'è qualcosa da mostrare */
+  el.style.display = num > 0 ? '' : 'none';
+}
+window.toggleAgAcc = toggleAgAcc;
+
+/* Appuntamenti — nuovo / modifica */
+function apriNuovoAgenda(){
+  window._agEditId = null;
+  var t = document.querySelector('#m-agenda .mtit');
+  if(t) t.textContent = '🗓 Nuovo Appuntamento';
+  ['ag-tit','ag-luogo','ag-note'].forEach(function(id){ var e=document.getElementById(id); if(e) e.value=''; });
+  var d = document.getElementById('ag-data'); if(d) d.value='';
+  var dl = document.getElementById('ag-data-btn-lbl');
+  if(dl){ dl.textContent='Seleziona...'; dl.style.color='var(--txt2)'; }
+  var o = document.getElementById('ag-ora'); if(o) o.value='';
+  var ol = document.getElementById('ag-ora-btn-lbl'); if(ol) ol.textContent='—';
+  var n = document.getElementById('ag-notif'); if(n) n.value='0';
+  var c = document.getElementById('ag-condividi'); if(c) c.checked=false;
+  var err = document.getElementById('agenda-err'); if(err) err.classList.remove('on');
+  openM('m-agenda');
+}
+function apriModAgenda(id){
+  var a = null;
+  lsG('ct_ag',[]).forEach(function(x){ if(String(x.id)===String(id)) a = x; });
+  if(!a){ toast('Appuntamento non trovato','err'); return; }
+  window._agEditId = a.id;
+  var t = document.querySelector('#m-agenda .mtit');
+  if(t) t.textContent = '✏️ Modifica Appuntamento';
+  var e1 = document.getElementById('ag-tit');   if(e1) e1.value = a.tit || '';
+  var e2 = document.getElementById('ag-data');  if(e2) e2.value = a.data || '';
+  var dl = document.getElementById('ag-data-btn-lbl');
+  if(dl){ dl.textContent = a.data ? fmtD(a.data) : 'Seleziona...'; dl.style.color = a.data ? 'var(--txt)' : 'var(--txt2)'; }
+  var e3 = document.getElementById('ag-ora');   if(e3) e3.value = a.ora || '';
+  var ol = document.getElementById('ag-ora-btn-lbl'); if(ol) ol.textContent = a.ora || '—';
+  var e4 = document.getElementById('ag-luogo'); if(e4) e4.value = a.luogo || '';
+  var e5 = document.getElementById('ag-note');  if(e5) e5.value = a.note || '';
+  var e6 = document.getElementById('ag-notif'); if(e6) e6.value = String(a.notif || 0);
+  var e7 = document.getElementById('ag-condividi'); if(e7) e7.checked = !!a.condiviso;
+  var err = document.getElementById('agenda-err'); if(err) err.classList.remove('on');
+  openM('m-agenda');
+}
+/* Compiti — nuovo / modifica */
+function apriNuovoTodo(){
+  window._tdEditId = null;
+  var t = document.querySelector('#m-todo .mtit');
+  if(t) t.textContent = '✅ Nuovo Promemoria';
+  ['td-tit','td-note'].forEach(function(id){ var e=document.getElementById(id); if(e) e.value=''; });
+  var d = document.getElementById('td-data'); if(d) d.value='';
+  var dl = document.getElementById('td-data-btn-lbl');
+  if(dl){ dl.textContent='Seleziona...'; dl.style.color='var(--txt2)'; }
+  var o = document.getElementById('td-ora'); if(o) o.value='';
+  var p = document.getElementById('td-prio'); if(p) p.value='media';
+  var c = document.getElementById('td-condividi'); if(c) c.checked=false;
+  var err = document.getElementById('todo-err'); if(err) err.classList.remove('on');
+  openM('m-todo');
+}
+function apriModTodo(id){
+  var t = null;
+  lsG('ct_td',[]).forEach(function(x){ if(String(x.id)===String(id)) t = x; });
+  if(!t){ toast('Compito non trovato','err'); return; }
+  window._tdEditId = t.id;
+  var mt = document.querySelector('#m-todo .mtit');
+  if(mt) mt.textContent = '✏️ Modifica Compito';
+  var e1 = document.getElementById('td-tit');  if(e1) e1.value = t.tit || '';
+  var e2 = document.getElementById('td-note'); if(e2) e2.value = t.note || '';
+  var e3 = document.getElementById('td-data'); if(e3) e3.value = t.data || '';
+  var dl = document.getElementById('td-data-btn-lbl');
+  if(dl){ dl.textContent = t.data ? fmtD(t.data) : 'Seleziona...'; dl.style.color = t.data ? 'var(--txt)' : 'var(--txt2)'; }
+  var e4 = document.getElementById('td-ora');  if(e4) e4.value = t.ora || '';
+  var e5 = document.getElementById('td-prio'); if(e5) e5.value = t.prio || 'media';
+  var e6 = document.getElementById('td-condividi'); if(e6) e6.checked = !!t.condiviso;
+  var err = document.getElementById('todo-err'); if(err) err.classList.remove('on');
+  openM('m-todo');
+}
+window.apriNuovoAgenda = apriNuovoAgenda;
+window.apriModAgenda   = apriModAgenda;
+window.apriNuovoTodo   = apriNuovoTodo;
+window.apriModTodo     = apriModTodo;
+
 function renderAgendaPg(filtro) {
   if(typeof _agIOSTiles === 'function'){ try { _agIOSTiles(); } catch(e){} }
+  if(typeof _agAccApply === 'function'){ try { _agAccApply(); } catch(e){} }
   if(typeof _agRenderCompletati === 'function'){ try { _agRenderCompletati(); } catch(e){} }
   var el  = document.getElementById('agenda-list-pg');
   var el2 = document.getElementById('agenda-condivisa-list-pg');
@@ -6502,6 +6695,7 @@ function renderAgendaPg(filtro) {
         '<div class="ag-item-date"><div class="ag-item-date-day">'+d.getDate()+'</div><div class="ag-item-date-mon">'+mN[d.getMonth()]+'</div></div>'+
         '<div class="ag-item-body"><div class="ag-item-title">'+ctEsc(a.tit)+'</div>'+ora+luogo+note+'</div>'+
         '<div class="ag-item-snooze"><button class="ag-snooze-btn" onclick="event.stopPropagation();rinviaAgenda('+a.id+')" title="Rinvia">🕐</button></div>'+
+        '<button class="ag-edit-btn" onclick="event.stopPropagation();apriModAgenda('+a.id+')" title="Modifica" aria-label="Modifica appuntamento">✏️</button>'+
         '<button onclick="event.stopPropagation();delAgenda('+a.id+')" style="background:none;border:none;color:var(--txt3);cursor:pointer;font-size:16px;appearance:none;-webkit-appearance:none;padding:10px 12px 10px 0;align-self:flex-start">🗑</button>'+
       '</div>';
     }).join('');
@@ -6526,6 +6720,8 @@ function renderAgendaPg(filtro) {
       }).join('');
     } else { w2.style.display='none'; }
   }
+  // §57 — badge contatore nella testata dell'accordion Appuntamenti
+  try { _agBadge('ag-app-count', (AG.length + AGcond.length), false); } catch(e){}
   // Aggiorna bento box
   _aggiornaBentoAg();
   // Render anche i To-Do preservando il filtro attivo (non chiama di nuovo _aggiornaBentoAg)
@@ -6571,6 +6767,12 @@ function renderTodoAg(filtro, skipBento) {
   if(!el) return;
   var oggi = new Date().toISOString().slice(0,10);
   var TD = lsG("ct_td",[]);
+  /* §57 — contatore "da completare" nella testata dell'accordion Compiti */
+  try {
+    var _tdTutti = lsG('ct_td', []) || [];
+    var _tdAperti = _tdTutti.filter(function(x){ return !x.done; }).length;
+    _agBadge('ag-td-count', _tdAperti, false);
+  } catch(e){}
   if(filtro === 'oggi') TD = TD.filter(function(t){ return t.data === oggi; });
   else if(filtro === 'alta') TD = TD.filter(function(t){ return t.prio === 'alta' && !t.done; });
   if(!TD.length){
@@ -6604,6 +6806,7 @@ function renderTodoAg(filtro, skipBento) {
           +dataStr
         +'</div>'
       +'</div>'
+      +'<button class="ag-edit-btn" onclick="event.stopPropagation();apriModTodo('+t.id+')" title="Modifica" aria-label="Modifica compito">✏️</button>'
       +'<button class="ag-todo-menu" onclick="event.stopPropagation();_openTodoMenu('+t.id+',\''+(filtro||'tutti')+'\')" aria-label="Opzioni">'
         +'<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="12" cy="19" r="1.5"/></svg>'
       +'</button>'
@@ -6820,22 +7023,148 @@ function delAgendaCondivisa(id){
 // stepFerie e salvaFerie definiti sopra con logica pool completa
 
 // ---- PASSWORD ----
+/* ══════════════════════════════════════════════════════════════════════
+   §56 · PASSWORD — recupero (richiesta al Superadmin) e cambio (Firebase Auth)
+   ----------------------------------------------------------------------
+   Il reset ufficiale passa da Firebase (`sendPasswordResetEmail`, inviata
+   dalla Console Superadmin): l'utente imposta e conferma la nuova password
+   nella pagina protetta di Firebase. Qui gestiamo lato client:
+     · richiesta → /richieste_reset { email, nomeRichiedente, stato:'pending' }
+     · cambio diretto per utenti già autenticati (`updatePassword`).
+   L'SDK modular è caricato on-demand (stesso URL di firebase-manager.js,
+   quindi già in cache): nessuna nuova dipendenza e nessun file toccato.
+   ══════════════════════════════════════════════════════════════════════ */
+var _fbAuthApiPromise = null;
+function _fbAuthApi(){
+  if(!_fbAuthApiPromise){
+    _fbAuthApiPromise = import('https://www.gstatic.com/firebasejs/11.8.1/firebase-auth.js');
+  }
+  return _fbAuthApiPromise;
+}
+
+function apriResetPassword(fromSettings){
+  var em = document.getElementById('rs-email');
+  if(em){
+    var me0 = lsG('ct_me', null) || {};
+    var sess0 = lsG('ct_session', null) || {};
+    var current = String(me0.email || sess0.email || '').trim();
+    if(!current){
+      var ae = document.getElementById('auth-email');
+      current = ae ? String(ae.value || '').trim() : '';
+    }
+    em.value = current;
+  }
+  var me = lsG('ct_me', null) || {};
+  var n = document.getElementById('rs-nome');
+  var c = document.getElementById('rs-cognome');
+  if(n && !n.value) n.value = String(me.nome || '');
+  if(c && !c.value) c.value = String(me.cognome || '');
+  var err = document.getElementById('rs-err'); if(err) err.classList.remove('on');
+  var ok = document.getElementById('rs-ok'); if(ok) ok.classList.remove('on');
+  var sec = document.getElementById('sec-pwd');
+  if(fromSettings && sec) sec.classList.remove('open');
+  openM('m-reset');
+  setTimeout(function(){ if(em && em.focus) { try { em.focus(); } catch(e){} } }, 320);
+}
+
+function inviaRichiestaReset(){
+  var emailEl = document.getElementById('rs-email');
+  var email = String((emailEl && emailEl.value) || '').trim().toLowerCase();
+  var err = document.getElementById('rs-err');
+  var ok  = document.getElementById('rs-ok');
+  var btn = document.getElementById('rs-send');
+  if(err) err.classList.remove('on');
+  if(ok) ok.classList.remove('on');
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)){
+    if(err){ err.textContent = 'Inserisci un indirizzo email valido'; err.classList.add('on'); }
+    return;
+  }
+  var nome = String((document.getElementById('rs-nome') || {}).value || '').trim();
+  var cognome = String((document.getElementById('rs-cognome') || {}).value || '').trim();
+  var sess = lsG('ct_session', null) || {};
+  var payload = {
+    email: email,
+    nomeRichiedente: (nome + ' ' + cognome).trim(),
+    ts: new Date().toISOString(),
+    createdAt: Date.now(),
+    stato: 'pending',
+    uid: sess.userId || null
+  };
+  if(btn){ btn.disabled = true; btn.textContent = '⏳ Invio…'; }
+  var finish = function(okFlag, msg){
+    if(btn){ btn.disabled = false; btn.textContent = '📨 Richiedi reset'; }
+    if(okFlag){
+      if(ok){
+        ok.textContent = "✓ Richiesta inviata all'amministratore. Riceverai l'email per impostare e confermare la nuova password appena approvata.";
+        ok.classList.add('on');
+      }
+      try { haptic('success'); } catch(e){}
+      toast("Richiesta inviata all'amministratore", 'ok');
+      setTimeout(function(){ closeM('m-reset'); }, 2400);
+    } else {
+      if(err){ err.textContent = msg || 'Invio non riuscito. Riprova.'; err.classList.add('on'); }
+      toast(msg || 'Invio non riuscito', 'err');
+    }
+  };
+  try {
+    if(!window._fbSetDoc || !window._fbDoc || !window._fbDb) throw new Error('Firebase non disponibile');
+    var id = 'rr_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    window._fbSetDoc(window._fbDoc(window._fbDb, 'richieste_reset', id), payload)
+      .then(function(){ finish(true); })
+      .catch(function(e){
+        console.warn('[reset]', e);
+        finish(false, 'Richiesta non inviata: ' + (e && e.message ? e.message : e));
+      });
+  } catch(e){
+    console.warn('[reset]', e);
+    finish(false, 'Servizio non disponibile: ' + (e && e.message ? e.message : e));
+  }
+}
+window.apriResetPassword = apriResetPassword;
+window.inviaRichiestaReset = inviaRichiestaReset;
+
 function cambiaPwd(){
-  var old=document.getElementById("p-old"),nw=document.getElementById("p-new"),cf=document.getElementById("p-cf");
-  var err=document.getElementById("pwd-err"),ok=document.getElementById("pwd-ok");
-  if(err)err.classList.remove("on");if(ok)ok.classList.remove("on");
-  var me=lsG("ct_me",null);if(!me)return;
-  if(!old||old.value!==me.pw){if(err){err.textContent="Password attuale errata";err.classList.add("on");}return;}
-  if(!nw||nw.value.length<4){if(err){err.textContent="Min 4 caratteri";err.classList.add("on");}return;}
-  if(nw.value!==cf.value){if(err){err.textContent="Le password non coincidono";err.classList.add("on");}return;}
-  me.pw=nw.value;
-  lsS("ct_me",me);
-  var U=lsG("ct_u",[]);
-  for(var i=0;i<U.length;i++){if(U[i].id===me.id){U[i].pw=me.pw;break;}}
-  lsS("ct_u",U);
-  if(ok)ok.classList.add("on");
-  old.value="";nw.value="";cf.value="";
-  toast("Password aggiornata ✓","ok");
+  var nw = document.getElementById('p-new');
+  var cf = document.getElementById('p-cf');
+  var err = document.getElementById('pwd-err');
+  var ok  = document.getElementById('pwd-ok');
+  if(err) err.classList.remove('on');
+  if(ok) ok.classList.remove('on');
+  var np = nw ? String(nw.value || '') : '';
+  var np2 = cf ? String(cf.value || '') : '';
+  var fail = function(msg){
+    if(err){ err.textContent = msg; err.classList.add('on'); }
+    toast(msg, 'err');
+  };
+  if(np.length < 6){ fail('La password deve avere almeno 6 caratteri'); return; }
+  if(np !== np2){ fail('Le due password non coincidono'); return; }
+  _fbAuthApi().then(function(m){
+    var user = window._fbAuth && window._fbAuth.currentUser;
+    if(!user) throw { message: 'no-user' };
+    return m.updatePassword(user, np);
+  }).then(function(){
+    try { var me = lsG('ct_me', null); if(me){ me.pw = np; lsS('ct_me', me); } } catch(e){}
+    if(ok) ok.classList.add('on');
+    if(nw) nw.value = '';
+    if(cf) cf.value = '';
+    try { haptic('success'); } catch(e){}
+    toast('Password aggiornata ✓', 'ok');
+  }).catch(function(e){
+    var code = (e && e.code) || '';
+    var msg = 'Impossibile aggiornare la password';
+    if(code === 'auth/requires-recent-login'){
+      msg = 'Per sicurezza devi rientrare: esci, accedi di nuovo e riprova.';
+    } else if(code === 'auth/weak-password'){
+      msg = 'Password troppo debole (minimo 6 caratteri).';
+    } else if(code === 'auth/network-request-failed'){
+      msg = 'Connessione assente: riprova quando sei online.';
+    } else if(e && e.message === 'no-user'){
+      msg = 'Sessione non valida: rientra e riprova.';
+    } else if(e && e.message){
+      msg = e.message;
+    }
+    fail(msg);
+  });
 }
 
 // ---- RESET ----
@@ -11587,7 +11916,7 @@ function _subpagSposta(){}
 var CT_SUPERADMIN_UID = '37YGzwsnLMRbsNEhi5sgzVP5Ixx1';
 /* Suffisso di release "silenziosa": allineato ai `?v=` di index.html e al
    CACHE_NAME del service worker. NON tocca CT_APP_VERSION / CT_CHANGELOG. */
-var CT_ASSET_TAG = '5.13.4-sa2';
+var CT_ASSET_TAG = '5.14.0';
 
 function _saUid(){
   try {
@@ -11639,6 +11968,42 @@ function _saInjectSettingsRow(){
   if(pag.firstChild) pag.insertBefore(row, pag.firstChild);
   else pag.appendChild(row);
 }
+/* ── §56 · Badge rosso delle richieste di reset password (solo Superadmin) ── */
+function _saResetBadge(n){
+  var row = document.getElementById('sa-imp-row');
+  if(!row) return;
+  var badge = document.getElementById('sa-reset-badge');
+  if(!badge){
+    badge = document.createElement('span');
+    badge.id = 'sa-reset-badge';
+    badge.className = 'sa-reset-badge';
+    badge.setAttribute('aria-label', 'Richieste reset password');
+    var right = row.querySelector ? row.querySelector('.m3-row-right') : null;
+    if(right && right.parentNode) right.parentNode.insertBefore(badge, right);
+    else row.appendChild(badge);
+  }
+  var num = Number(n) || 0;
+  badge.textContent = num > 99 ? '99+' : String(num);
+  badge.style.display = num > 0 ? 'inline-flex' : 'none';
+}
+function _saCountReset(){
+  if(!_saIsSuperAdmin()) return;
+  if(!window._fbGetDocs || !window._fbCollection || !window._fbDb) return;
+  try {
+    window._fbGetDocs(window._fbCollection(window._fbDb, 'richieste_reset'))
+      .then(function(snap){
+        var n = 0;
+        snap.forEach(function(d){
+          var v = (d && d.data) ? (d.data() || {}) : {};
+          if(String(v.stato || '') === 'pending') n++;
+        });
+        _saResetBadge(n);
+      }).catch(function(){ /* offline o regole non ancora distribuite */ });
+  } catch(e){}
+}
+window._saResetBadge = _saResetBadge;
+window._saCountReset = _saCountReset;
+
 /* Rimozione (logout / cambio account): nessuna traccia lasciata nel DOM */
 function _saRemoveSettingsRow(){
   var row = document.getElementById('sa-imp-row');
@@ -11789,6 +12154,7 @@ function _saForceReload(cfg){
 function _saBoot(){
   try { _saBindOpenRow(); } catch(e){ console.warn('[superadmin] bind row:', e); }
   try { _saInjectSettingsRow(); } catch(e){ console.warn('[superadmin] inject:', e); }
+  try { setTimeout(function(){ try { _saCountReset(); } catch(e){} }, 900); } catch(e){}
   try {
     _saRemoteConfig().then(function(cfg){
       if(!cfg) return;
@@ -12363,45 +12729,170 @@ function _condividiGiornoWA(ds){
   _apriWA(righe.join('\n'));
 }
 
-function condividiTurniWA() {
-  var me = lsG('ct_me', null);
-  if(!me) { toast('Accedi prima', 'err'); return; }
+/* ══════════════════════════════════════════════════════════════════════
+   §59 · CONDIVISIONE WHATSAPP — Giorno / Settimana / Mese
+   Selettore rapido iOS 27 con anteprima, copia e share.
+   ══════════════════════════════════════════════════════════════════════ */
+var _waState = { periodo: 'giorno', anchor: null };
+var _waMN = ['Gen','Feb','Mar','Apr','Mag','Giu','Lug','Ago','Set','Ott','Nov','Dic'];
+var _waGN = ['Dom','Lun','Mar','Mer','Gio','Ven','Sab'];
 
-  var oggi = new Date();
-  var lun = new Date(oggi);
-  lun.setDate(oggi.getDate() - ((oggi.getDay() + 6) % 7));
-
-  var T = lsG('ct_t', []);
-  var mN = ['Gen','Feb','Mar','Apr','Mag','Giu','Lug','Ago','Set','Ott','Nov','Dic'];
-  var gN = ['Dom','Lun','Mar','Mer','Gio','Ven','Sab'];
-  var tipoLabel = {
-    mattina:'🌅 Mattina', ml:'🌅 Mattina Lunga',
-    pomeriggio:'☀️ Pomeriggio', pl:'☀️ Pomeriggio Lungo',
-    notte:'🌙 Notte', riposo:'💤 Riposo',
-    recupero:'🔄 Recupero', ferie:'🏖️ Ferie',
-    permesso:'🕐 Permesso', studio:'🎓 Permesso studio', corso:'🎓 Corso', licenza:'📚 Licenza'
-  };
-
-  var nome = ((me.nome||'') + ' ' + (me.cognome||'')).trim();
-  var fine = new Date(lun); fine.setDate(lun.getDate()+6);
-  var intestazione = ('0'+lun.getDate()).slice(-2)+'/'+('0'+(lun.getMonth()+1)).slice(-2)
-    + ' – ' + ('0'+fine.getDate()).slice(-2)+'/'+('0'+(fine.getMonth()+1)).slice(-2);
-
-  var righe = ['📅 *Turni ' + (nome ? nome + ' — ' : '') + 'Settimana ' + intestazione + '*', '─────────────────'];
-
-  for(var i = 0; i < 7; i++) {
-    var giorno = new Date(lun);
-    giorno.setDate(lun.getDate() + i);
-    var ds = giorno.toISOString().slice(0, 10);
-    var turno = T.find(function(t){ return _isMyTurno(t, me) && t.data === ds; });
-    var gLabel = gN[giorno.getDay()] + ' ' + ('0'+giorno.getDate()).slice(-2) + ' ' + mN[giorno.getMonth()];
-    var tLabel = turno ? (tipoLabel[turno.tipo] || turno.tipo) : '💤 Riposo';
-    if(turno && turno.orario) tLabel += ' ' + turno.orario;
-    righe.push('*' + gLabel + '*: ' + tLabel);
+function _waMe(){ return lsG('ct_me', null); }
+function _waDataAnchor(){
+  if(!_waState.anchor) _waState.anchor = new Date();
+  return new Date(_waState.anchor.getTime());
+}
+function _waIso(d){
+  return d.getFullYear() + '-' + ('0'+(d.getMonth()+1)).slice(-2) + '-' + ('0'+d.getDate()).slice(-2);
+}
+function _waNome(){
+  var me = _waMe() || {};
+  return ((me.cognome || '') + ' ' + (me.nome || '')).trim() ||
+         String(me.nickname || '').trim() || '';
+}
+function _waTurnoOf(ds){
+  var me = _waMe();
+  if(!me) return null;
+  var T = lsG('ct_t', []) || [];
+  var found = null;
+  for(var i = 0; i < T.length && !found; i++){
+    var t = T[i];
+    if(!t) continue;
+    var iso = (typeof _nfNormDataISO === 'function') ? _nfNormDataISO(t.data) : String(t.data || '');
+    if(String(iso).slice(0,10) !== ds) continue;
+    var mine = (typeof _isMioTurnoStrict === 'function') ? _isMioTurnoStrict(t, me)
+             : (typeof _isMyTurno === 'function' ? _isMyTurno(t, me) : false);
+    if(mine) found = t;
   }
-  righe.push('─────────────────');
-  righe.push('_C-Turni_');
-  _apriWA(righe.join('\n'));
+  return found;
+}
+function _waRigaTurno(t){
+  if(!t) return '💤 Riposo';
+  var cod = String(t.codice || t.tipo || '').toUpperCase();
+  var out = cod + (t.orario ? ' (' + t.orario + ')' : '');
+  if(t.consorziataCaserma) out += ' · 🏛 ' + t.consorziataCaserma;
+  if(t.consorziataCollega) out += ' · 👮 ' + t.consorziataCollega;
+  if(t.note) out += ' · ' + t.note;
+  return out;
+}
+function _waTesto(){
+  if(!_waMe()) return { testo: '', range: '' };
+  var anchor = _waDataAnchor();
+  var nome = _waNome();
+  var head = '📅 *C-Turni*' + (nome ? ' — ' + nome : '');
+  var righe = [];
+  var range = '';
+  if(_waState.periodo === 'giorno'){
+    var g = new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate());
+    range = _waGN[g.getDay()] + ' ' + ('0'+g.getDate()).slice(-2) + '/' + ('0'+(g.getMonth()+1)).slice(-2) + '/' + g.getFullYear();
+    righe.push(head, '─────────────────', '*' + range + '*', _waRigaTurno(_waTurnoOf(_waIso(g))), '─────────────────', '_C-Turni_');
+  } else if(_waState.periodo === 'settimana'){
+    var lun = new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate());
+    lun.setDate(lun.getDate() - ((lun.getDay() + 6) % 7));
+    var fine = new Date(lun.getTime()); fine.setDate(lun.getDate() + 6);
+    range = ('0'+lun.getDate()).slice(-2) + '/' + ('0'+(lun.getMonth()+1)).slice(-2)
+          + ' – ' + ('0'+fine.getDate()).slice(-2) + '/' + ('0'+(fine.getMonth()+1)).slice(-2);
+    righe.push(head, '─────────────────', '*Settimana ' + range + '*');
+    for(var i = 0; i < 7; i++){
+      var d = new Date(lun.getTime()); d.setDate(lun.getDate() + i);
+      righe.push('*' + _waGN[d.getDay()] + ' ' + ('0'+d.getDate()).slice(-2) + '/' + ('0'+(d.getMonth()+1)).slice(-2)
+        + '*: ' + _waRigaTurno(_waTurnoOf(_waIso(d))));
+    }
+    righe.push('─────────────────', '_C-Turni_');
+  } else {
+    var y = anchor.getFullYear(), m = anchor.getMonth();
+    var dim = new Date(y, m + 1, 0).getDate();
+    range = _waMN[m] + ' ' + y;
+    righe.push(head, '─────────────────', '*Turni ' + range + '*');
+    var n = 0;
+    for(var dd = 1; dd <= dim; dd++){
+      var g2 = new Date(y, m, dd);
+      var t2 = _waTurnoOf(_waIso(g2));
+      if(!t2) continue;
+      n++;
+      righe.push('*' + ('0'+dd).slice(-2) + '/' + ('0'+(m+1)).slice(-2) + ' (' + _waGN[g2.getDay()] + ')*: ' + _waRigaTurno(t2));
+    }
+    if(!n) righe.push('_Nessun turno registrato nel mese_');
+    righe.push('─────────────────', '_C-Turni_');
+  }
+  return { testo: righe.join('\n'), range: range };
+}
+function _waRender(){
+  var out = _waTesto();
+  var p = document.getElementById('wa-preview'); if(p) p.textContent = out.testo;
+  var r = document.getElementById('wa-range');   if(r) r.textContent = out.range || '—';
+  var segs = document.querySelectorAll('#wa-seg .wa-seg-btn');
+  for(var i = 0; i < segs.length; i++){
+    segs[i].classList.toggle('on', segs[i].getAttribute('data-wa') === _waState.periodo);
+  }
+  return out;
+}
+function apriWAOpzioni(periodo, anchorIso){
+  _waState.periodo = (periodo === 'settimana' || periodo === 'mese') ? periodo : 'giorno';
+  if(anchorIso){
+    var p = String(anchorIso).slice(0, 10).split('-');
+    _waState.anchor = new Date(parseInt(p[0], 10), parseInt(p[1], 10) - 1, parseInt(p[2], 10), 12, 0, 0, 0);
+  } else {
+    _waState.anchor = new Date();
+  }
+  if(!_waState.anchor || isNaN(_waState.anchor.getTime())) _waState.anchor = new Date();
+  _waRender();
+  openM('m-wa-share');
+}
+function waSelPeriodo(p){
+  _waState.periodo = (p === 'settimana' || p === 'mese') ? p : 'giorno';
+  _waRender();
+  try { haptic('light'); } catch(e){}
+}
+function waShift(dir){
+  var a = _waDataAnchor();
+  var d = Number(dir) || 0;
+  if(_waState.periodo === 'giorno') a.setDate(a.getDate() + d);
+  else if(_waState.periodo === 'settimana') a.setDate(a.getDate() + 7 * d);
+  else a.setMonth(a.getMonth() + d);
+  _waState.anchor = a;
+  _waRender();
+}
+function waCondividi(){
+  var testo = _waTesto().testo;
+  if(!testo){ toast('Accedi prima per condividere i turni', 'err'); return; }
+  try { haptic('success'); } catch(e){}
+  _apriWA(testo);
+}
+function waCopiaTesto(){
+  var testo = _waTesto().testo;
+  if(!testo){ toast('Accedi prima per condividere i turni', 'err'); return; }
+  var ok = function(){ toast('Testo copiato negli appunti', 'ok'); };
+  var fb = function(){
+    try {
+      var ta = document.createElement('textarea');
+      ta.value = testo;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.focus(); ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      ok();
+    } catch(e){ toast('Copia non disponibile su questo dispositivo', 'err'); }
+  };
+  try {
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(testo).then(ok).catch(fb);
+      return;
+    }
+  } catch(e){}
+  fb();
+}
+window.apriWAOpzioni = apriWAOpzioni;
+window.waSelPeriodo  = waSelPeriodo;
+window.waShift       = waShift;
+window.waCondividi   = waCondividi;
+window.waCopiaTesto  = waCopiaTesto;
+
+/* Compatibilità: i pulsanti esistenti aprono il selettore (settimana) */
+function condividiTurniWA() {
+  apriWAOpzioni('settimana');
 }
 
 function _apriWA(testo) {
@@ -16108,7 +16599,8 @@ window.addEventListener('DOMContentLoaded', function() {
     //    (un transform/contain sul contenitore li intrappolerebbe); #m-time-picker
     //    per ultimo: a parità di livello vince nell'ordine di paint sui fratelli.
     var ids = ['m-datepicker', 'm-pers-picker', 'm-grado-picker', 'm-tema', 'm-fogli', 'm-avatar-editor', 'm-giorno', 'm-turno', 'm-todo', 'm-agenda', 'm-turni-custom', 'm-chiusura-straord', 'm-profilo', 'notif-drawer', 'notif-overlay',
-               'm-mod-turno', 'm-scadenza', 'm-alert', 'm-bacheca', 'm-cambio-turno', 'm-persona', 'm-guida', 'm-time-picker'];
+               'm-mod-turno', 'm-scadenza', 'm-alert', 'm-bacheca', 'm-cambio-turno', 'm-persona', 'm-guida', 'm-time-picker',
+               'm-reset', 'm-wa-share', 'm-ocr'];
     ids.forEach(function(id) {
         var el = document.getElementById(id);
         if (el) {
@@ -18355,5 +18847,376 @@ function initPremiumEffects(replayReveal) {
   // Controlla subito al caricamento
   _checkRipplePulse();
 }
+
+/* ══════════════════════════════════════════════════════════════════════
+   §58 · OCR IMPORT TURNI (BETA) — Tesseract.js v5 caricato in lazy-load
+   ----------------------------------------------------------------------
+   · Nessun download finché l'utente non apre il modale.
+   · Pre-processing su canvas (resize + scala di grigi + contrasto).
+   · Parsing delle righe con matching fuzzy sull'anagrafica `ct_p`.
+   · Revisione OBBLIGATORIA prima di toccare `ct_t` (solo accodamento,
+     mai azzeramento: nessun dato esistente viene perso).
+   ══════════════════════════════════════════════════════════════════════ */
+var _ocr = { rows: [], busy: false, loading: null, file: null, rep: '' };
+
+function _ocrLoadLib(){
+  if(window.Tesseract) return Promise.resolve(window.Tesseract);
+  if(_ocr.loading) return _ocr.loading;
+  _ocr.loading = new Promise(function(resolve, reject){
+    var s = document.createElement('script');
+    s.id = 'ocr-tesseract';
+    s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+    s.async = true;
+    s.onload = function(){
+      if(window.Tesseract) resolve(window.Tesseract);
+      else reject(new Error('Libreria OCR non disponibile'));
+    };
+    s.onerror = function(){ reject(new Error('Download OCR non riuscito (verifica la connessione)')); };
+    document.head.appendChild(s);
+  });
+  return _ocr.loading;
+}
+function _ocrSetProgress(pct, label){
+  var wrap = document.getElementById('ocr-progress-wrap');
+  var bar  = document.getElementById('ocr-progress-bar');
+  var lbl  = document.getElementById('ocr-progress-lbl');
+  if(wrap) wrap.style.display = '';
+  var v = Math.max(0, Math.min(100, Number(pct) || 0));
+  if(bar) bar.style.width = v + '%';
+  if(lbl) lbl.textContent = label || ('Riconoscimento… ' + Math.round(v) + '%');
+}
+function apriOCRImport(){
+  var rep = (typeof _repartoCorrente === 'function') ? _repartoCorrente() : '';
+  _ocr.rep = rep || '';
+  _ocr.rows = [];
+  var repEl = document.getElementById('ocr-rep');
+  if(repEl) repEl.textContent = rep ? String(rep).replace(/_/g, ' ') : 'Nessun reparto';
+  var dt = document.getElementById('ocr-data');
+  if(dt && !dt.value){
+    var t = new Date();
+    dt.value = t.getFullYear() + '-' + ('0'+(t.getMonth()+1)).slice(-2) + '-' + ('0'+t.getDate()).slice(-2);
+  }
+  var rows = document.getElementById('ocr-rows'); if(rows) rows.innerHTML = '';
+  var prev = document.getElementById('ocr-preview');
+  if(prev){ prev.style.display = 'none'; prev.removeAttribute('src'); }
+  var conf = document.getElementById('ocr-confirm'); if(conf) conf.style.display = 'none';
+  var dw = document.getElementById('ocr-date-wrap'); if(dw) dw.style.display = 'none';
+  var pw = document.getElementById('ocr-progress-wrap'); if(pw) pw.style.display = 'none';
+  openM('m-ocr');
+}
+window.apriOCRImport = apriOCRImport;
+
+/* Pre-processing: ridimensionamento + scala di grigi + contrasto */
+function _ocrPreprocess(file){
+  return new Promise(function(resolve, reject){
+    var img = new Image();
+    var url = URL.createObjectURL(file);
+    img.onload = function(){
+      try {
+        var maxW = 1600;
+        var scale = Math.min(1, maxW / Math.max(1, img.naturalWidth || maxW));
+        var w = Math.max(1, Math.round((img.naturalWidth || maxW) * scale));
+        var h = Math.max(1, Math.round((img.naturalHeight || maxW) * scale));
+        var cv = document.createElement('canvas');
+        cv.width = w; cv.height = h;
+        var ctx = cv.getContext('2d');
+        ctx.drawImage(img, 0, 0, w, h);
+        var data = ctx.getImageData(0, 0, w, h);
+        var px = data.data;
+        for(var i = 0; i < px.length; i += 4){
+          var g = 0.299 * px[i] + 0.587 * px[i+1] + 0.114 * px[i+2];
+          g = Math.max(0, Math.min(255, (g - 128) * 1.35 + 128));
+          px[i] = g; px[i+1] = g; px[i+2] = g;
+        }
+        ctx.putImageData(data, 0, 0);
+        URL.revokeObjectURL(url);
+        resolve(cv.toDataURL('image/png'));
+      } catch(e){
+        try { URL.revokeObjectURL(url); } catch(e2){}
+        reject(e);
+      }
+    };
+    img.onerror = function(){
+      try { URL.revokeObjectURL(url); } catch(e){}
+      reject(new Error('Immagine non valida'));
+    };
+    img.src = url;
+  });
+}
+function ocrScegli(input){
+  try {
+    var f = input && input.files && input.files[0];
+    if(!f) return;
+    if(!/^image\//i.test(f.type || '')){ toast('Seleziona un’immagine', 'err'); return; }
+    _ocr.file = f;
+    var prev = document.getElementById('ocr-preview');
+    if(prev){
+      try { prev.src = URL.createObjectURL(f); } catch(e){}
+      prev.style.display = 'block';
+    }
+    var dw = document.getElementById('ocr-date-wrap'); if(dw) dw.style.display = '';
+    ocrElabora(f);
+  } catch(e){
+    console.error('[ocr]', e);
+    toast('Immagine non leggibile', 'err');
+  }
+}
+window.ocrScegli = ocrScegli;
+
+/* Pipeline OCR: libreria → preprocessing → riconoscimento ita */
+function ocrElabora(file){
+  if(_ocr.busy) return;
+  _ocr.busy = true;
+  var conf = document.getElementById('ocr-confirm'); if(conf) conf.style.display = 'none';
+  var out = document.getElementById('ocr-rows'); if(out) out.innerHTML = '';
+  _ocrSetProgress(4, 'Preparazione immagine…');
+  _ocrLoadLib()
+    .then(function(){
+      _ocrSetProgress(12, 'Ottimizzazione immagine…');
+      return _ocrPreprocess(file);
+    })
+    .then(function(dataUrl){
+      _ocrSetProgress(20, 'Riconoscimento testo (italiano)…');
+      return window.Tesseract.recognize(dataUrl, 'ita', {
+        logger: function(m){
+          if(m && m.status === 'recognizing text'){
+            var pr = Number(m.progress) || 0;
+            _ocrSetProgress(20 + 74 * pr, 'Riconoscimento… ' + Math.round(pr * 100) + '%');
+          }
+        }
+      });
+    })
+    .then(function(res){
+      var text = (res && res.data && res.data.text) || '';
+      _ocrSetProgress(100, 'Testo riconosciuto');
+      _ocrRowsFromText(text);
+      setTimeout(function(){
+        var w = document.getElementById('ocr-progress-wrap');
+        if(w) w.style.display = 'none';
+      }, 800);
+    })
+    .catch(function(e){
+      console.error('[ocr]', e);
+      var w = document.getElementById('ocr-progress-wrap'); if(w) w.style.display = 'none';
+      toast('OCR non riuscito: ' + (e && e.message ? e.message : e), 'err');
+    })
+    .then(function(){ _ocr.busy = false; });
+}
+window.ocrElabora = ocrElabora;
+
+/* ── Parsing ──────────────────────────────────────────────────────── */
+function _ocrNorm(s){
+  return String(s == null ? '' : s).toLowerCase()
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, ' ').trim();
+}
+function _ocrLev(a, b){
+  a = String(a || ''); b = String(b || '');
+  if(a === b) return 0;
+  var m = a.length, n = b.length;
+  if(!m || !n) return Math.max(m, n);
+  var prev = [], cur = [], i, j;
+  for(j = 0; j <= n; j++) prev[j] = j;
+  for(i = 1; i <= m; i++){
+    cur[0] = i;
+    for(j = 1; j <= n; j++){
+      var cost = a.charAt(i - 1) === b.charAt(j - 1) ? 0 : 1;
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost);
+    }
+    for(j = 0; j <= n; j++) prev[j] = cur[j];
+  }
+  return prev[n];
+}
+/* Anagrafica per il matching: ct_p (fonte primaria) + ct_users (fallback) */
+function _ocrPersone(){
+  var out = [], seen = {};
+  var push = function(p){
+    if(!p) return;
+    var pid = String(p.id != null ? p.id : (p.uid || ''));
+    if(!pid || seen[pid]) return;
+    var nome = String(p.nome || '').trim();
+    var cog  = String(p.cognome || '').trim();
+    if(!nome && !cog) return;
+    seen[pid] = 1;
+    out.push({
+      pid: pid, uid: String(p.uid || ''),
+      nome: nome, cognome: cog,
+      label: (cog + (nome ? ' ' + nome : '')).trim() || pid
+    });
+  };
+  (lsG('ct_p', []) || []).forEach(push);
+  (lsG('ct_users', []) || []).forEach(push);
+  return out;
+}
+function _ocrMatchPersona(linea, persone){
+  var l = _ocrNorm(linea);
+  if(!l) return null;
+  var best = null, bestScore = 0;
+  persone.forEach(function(p){
+    var cog = _ocrNorm(p.cognome), nom = _ocrNorm(p.nome);
+    if(!cog && !nom) return;
+    var score = 0;
+    if(cog && l.indexOf(cog) !== -1) score += 3;
+    if(nom && l.indexOf(nom) !== -1) score += 2;
+    if(score === 0 && cog && cog.length >= 5){
+      var parole = l.split(/\s+/).filter(function(w){ return w.length >= 4; });
+      for(var i = 0; i < parole.length; i++){
+        var d = _ocrLev(parole[i], cog);
+        if(d <= 1 || (cog.length >= 7 && d <= 2)){ score += 2; break; }
+      }
+    }
+    if(score > bestScore){ bestScore = score; best = p; }
+  });
+  return bestScore >= 2 ? best : null;
+}
+function _ocrCodici(){
+  var base = ['RECUPERO ORE','OBBM','OBBP','CML','CPL','CM','CP','ML','PL','RR','M','P','N','S','R','F','L'];
+  var custom = [];
+  (lsG('ct_turni_custom', []) || []).forEach(function(c){
+    var cod = String((c && c.codice) || '').trim().toUpperCase();
+    if(cod && base.indexOf(cod) === -1 && custom.indexOf(cod) === -1) custom.push(cod);
+  });
+  return base.concat(custom);
+}
+function _ocrCodiceDa(linea){
+  var up = ' ' + String(linea || '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ') + ' ';
+  if(/\bRECUPERO\s*ORE\b/.test(up)) return 'RECUPERO ORE';
+  /* "RO" / "R O" = Recupero ore (sigla breve usata sui fogli) */
+  if(/(^|\s)R\s?O(\s|$)/.test(up)) return 'RECUPERO ORE';
+  var cods = _ocrCodici().filter(function(c){ return c !== 'RECUPERO ORE'; })
+    .sort(function(a, b){ return b.length - a.length; });
+  for(var i = 0; i < cods.length; i++){
+    var c = cods[i];
+    var esc = c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if(new RegExp('(^|\\s)' + esc + '(\\s|$)').test(up)) return c;
+  }
+  return '';
+}
+function _ocrDataDaTesto(text){
+  var m = /(\d{1,2})[\/.\-](\d{1,2})(?:[\/.\-](\d{2,4}))?/.exec(String(text || ''));
+  if(!m) return '';
+  var g = parseInt(m[1], 10), me = parseInt(m[2], 10);
+  var y = m[3] ? parseInt(m[3].length === 2 ? ('20' + m[3]) : m[3], 10) : new Date().getFullYear();
+  if(!(g >= 1 && g <= 31 && me >= 1 && me <= 12)) return '';
+  return y + '-' + ('0'+me).slice(-2) + '-' + ('0'+g).slice(-2);
+}
+function _ocrRiga(linea, persone){
+  var p = _ocrMatchPersona(linea, persone);
+  if(!p) return null;
+  var resto = String(linea || '');
+  [p.cognome, p.nome].forEach(function(w){
+    if(!w) return;
+    try {
+      resto = resto.replace(new RegExp(w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), ' ');
+    } catch(e){}
+  });
+  var cod = _ocrCodiceDa(resto);
+  if(!cod) return null;
+  return { pid: p.pid, uid: p.uid, nome: p.label, code: cod, ok: true };
+}
+function _ocrRowsFromText(text){
+  var persone = _ocrPersone();
+  var righe = String(text || '').split(/\r?\n/);
+  var out = [], seen = {};
+  var dataRiconosciuta = _ocrDataDaTesto(text);
+  var dtEl = document.getElementById('ocr-data');
+  if(dataRiconosciuta && dtEl && !dtEl.dataset.userEdited) dtEl.value = dataRiconosciuta;
+  righe.forEach(function(r){
+    var hit = _ocrRiga(r, persone);
+    if(!hit) return;
+    var key = String(hit.pid) + '|' + hit.code;
+    if(seen[key]) return;
+    seen[key] = 1;
+    out.push(hit);
+  });
+  _ocr.rows = out;
+  ocrRenderRighe();
+}
+function ocrRenderRighe(){
+  var host = document.getElementById('ocr-rows');
+  if(!host) return;
+  var conf = document.getElementById('ocr-confirm');
+  if(!_ocr.rows.length){
+    host.innerHTML = '<div class="ocr-empty">Nessuna riga riconosciuta. Prova con una foto più nitida oppure inserisci i turni manualmente.</div>';
+    if(conf) conf.style.display = 'none';
+    return;
+  }
+  var persone = _ocrPersone();
+  var codes = _ocrCodici();
+  host.innerHTML = '<div class="ocr-rows">' + _ocr.rows.map(function(r, i){
+    var opts = persone.map(function(p){
+      return '<option value="' + ctEsc(p.pid) + '"' + (String(p.pid) === String(r.pid) ? ' selected' : '') + '>'
+        + ctEsc(p.label) + '</option>';
+    }).join('');
+    var cOpts = codes.map(function(c){
+      return '<option value="' + ctEsc(c) + '"' + (c === r.code ? ' selected' : '') + '>'
+        + ctEsc(c) + '</option>';
+    }).join('');
+    return '<div class="ocr-row" id="ocr-row-' + i + '">'
+      + '<input type="checkbox" checked onchange="ocrToggle(' + i + ',this.checked)">'
+      + '<select class="ocr-sel" onchange="ocrEdit(' + i + ',\'pid\',this.value)">' + opts + '</select>'
+      + '<select class="ocr-code" onchange="ocrEdit(' + i + ',\'code\',this.value)">' + cOpts + '</select>'
+      + '</div>';
+  }).join('') + '</div>';
+  if(conf) conf.style.display = 'inline-flex';
+}
+function ocrToggle(i, on){
+  if(_ocr.rows[i]) _ocr.rows[i].ok = !!on;
+  var row = document.getElementById('ocr-row-' + i);
+  if(row) row.classList.toggle('off', !on);
+}
+function ocrEdit(i, key, val){
+  if(!_ocr.rows[i]) return;
+  _ocr.rows[i][key] = val;
+  if(key === 'pid'){
+    var p = _ocrPersone().filter(function(x){ return String(x.pid) === String(val); })[0];
+    if(p){ _ocr.rows[i].uid = p.uid; _ocr.rows[i].nome = p.label; }
+  }
+}
+function ocrConferma(){
+  var data = String((document.getElementById('ocr-data') || {}).value || '');
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(data)){ toast('Scegli la data del foglio', 'err'); return; }
+  var scelti = _ocr.rows.filter(function(r){ return r.ok !== false && r.pid && r.code; });
+  if(!scelti.length){ toast('Seleziona almeno una riga', 'err'); return; }
+  var me = lsG('ct_me', null) || {};
+  var T = lsG('ct_t', []);            // accoda: nessun dato esistente perso
+  var persone = _ocrPersone();
+  var added = 0;
+  scelti.forEach(function(r){
+    var cod = String(r.code || '').toUpperCase();
+    var tipo = (typeof _PRESET_TIPO !== 'undefined' && _PRESET_TIPO[cod]) ? _PRESET_TIPO[cod]
+             : (cod === 'RECUPERO ORE' ? 'licenza' : 'custom');
+    var preset = (typeof _PRESET_ORA !== 'undefined') ? _PRESET_ORA[cod] : null;
+    var orario = preset ? (preset[0] + '-' + preset[1]) : cod;
+    var p = persone.filter(function(x){ return String(x.pid) === String(r.pid); })[0] || {};
+    var t = {
+      id: Date.now() + added,
+      pid: r.pid, uid: r.uid || '', pnome: p.label || r.nome || '',
+      data: data, tipo: tipo, codice: cod, orario: orario,
+      note: 'Import OCR (BETA)',
+      categoria_evento: (cod === 'RECUPERO ORE' || ['R','RR','F','L'].indexOf(cod) !== -1) ? 'personale' : 'servizio',
+      lavorativo: ['M','ML','P','PL','N','S','OBBM','OBBP','CM','CML','CP','CPL'].indexOf(cod) !== -1
+    };
+    if(cod === 'RECUPERO ORE') t.recuperoOre = true;
+    if(r.uid && String(r.uid) === String(me.uid || me.id || '')) t.ownerUid = r.uid;
+    T.push(t);
+    added++;
+  });
+  T.sort(function(a, b){ return String(a.data || '').localeCompare(String(b.data || '')); });
+  lsS('ct_t', T);
+  try { if(window.FirebaseModule && window.FirebaseModule.saveTurni) window.FirebaseModule.saveTurni(T); } catch(e){}
+  try { if(typeof _nfNotifQueueRebuild === 'function') _nfNotifQueueRebuild(); } catch(e){}
+  if(typeof renderTurni === 'function') renderTurni();
+  if(typeof renderCal === 'function') renderCal();
+  if(typeof renderOggi === 'function') renderOggi();
+  if(typeof aggiornaWidget === 'function') aggiornaWidget();
+  closeM('m-ocr');
+  toast('✅ ' + added + ' turni importati', 'ok');
+  try { haptic('success'); } catch(e){}
+}
+window.ocrRenderRighe = ocrRenderRighe;
+window.ocrToggle = ocrToggle;
+window.ocrEdit = ocrEdit;
+window.ocrConferma = ocrConferma;
 
 // -- fine app.js --
