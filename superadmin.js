@@ -2226,8 +2226,52 @@
       + '</strong></div>'
       + '<div class="sa-actions"><button type="button" class="sa-btn pri"'
       + ' onclick="CTSsuperadmin.forzaRicarica()">⟳ Forza ricarica ora</button></div>';
+    /* §61 — simulatore festività (solo su questo dispositivo) */
+    var festOpts = [
+      ['', 'Automatico (data reale)'],
+      ['natale', 'Natale'],
+      ['capodanno', 'Capodanno (23:59)'],
+      ['pasqua', 'Pasqua'],
+      ['5giu', "5 Giugno (Festa dell'Arma)"],
+      ['san_giovanni_gualberto', '🌲 San Giovanni Gualberto (12 Lug)'],
+      ['ferragosto', 'Ferragosto'],
+      ['halloween', 'Halloween'],
+      ['festa_albero', "🌳 Festa dell'Albero (21 Nov)"]
+    ];
+    var curPrev = '';
+    var curName = '—';
+    var festOn = true;
+    try {
+      curPrev = (window.ctFestivita && window.ctFestivita.getPreview()) || '';
+      var st = window.ctFestivita ? window.ctFestivita.getActive() : null;
+      curName = (st && st.name) ? st.name : 'nessuna';
+      festOn = window.ctFestivita ? window.ctFestivita.isEnabled() : true;
+    } catch (e) {}
+    h += '<div class="sa-group-title">🎭 Simula Festività (solo sul mio dispositivo)</div>'
+      + '<div class="sa-sub">Aggiorna subito Dashboard e Carabiniere Runner per testare skin ed effetti.</div>'
+      + '<div class="sa-field" style="margin-top:8px"><label class="sa-lbl">Festività</label>'
+      + '<select class="sa-sel" onchange="CTSsuperadmin.setFestPreview(this.value)">'
+      + festOpts.map(function (o) {
+          return '<option value="' + esc(o[0]) + '"' + (o[0] === curPrev ? ' selected' : '') + '>'
+            + esc(o[1]) + '</option>';
+        }).join('')
+      + '</select></div>'
+      + '<div class="sa-note">Rilevata ora: <strong>' + esc(curName) + '</strong>'
+      + (festOn ? '' : ' · effetti disattivati dal toggle utente') + '</div>';
     h += '</div>';
     return h;
+  }
+  function setFestPreview(v) {
+    var CF = window.ctFestivita;
+    if (!CF) { toast('Motore festività non disponibile', 'err'); return; }
+    try { CF.setPreview(v || 'auto'); } catch (e) {}
+    var st = null;
+    try { st = CF.getActive(); } catch (e) {}
+    var label = v ? ((st && st.name) || v) : 'data reale';
+    logAction('Simulazione festività', (v || 'auto') + ' → ' + label);
+    toast(v ? ('🎭 Festività simulata: ' + label) : '🎭 Festività automatica (data reale)', 'ok');
+    haptic('light');
+    if (S.section === 'remote') render();
   }
   function afterConfigSave(msg, azione, dettaglio) {
     logAction(azione, dettaglio || '');
@@ -2554,6 +2598,7 @@
     salvaBanner: salvaBanner,
     salvaManutenzione: salvaManutenzione,
     forzaRicarica: forzaRicarica,
+    setFestPreview: setFestPreview,
     /* 7 · Diagnostica */
     aggiornaLog: aggiornaLog,
     riparaOrfano: riparaOrfano,

@@ -2,22 +2,16 @@
 // §41 · VERSIONE APP + CHANGELOG — unico punto da aggiornare a ogni rilascio.
 // Deve restare allineato a: `?v=` in index.html e CACHE_NAME nel SW.
 // ══════════════════════════════════════════════════════════════════════
-var CT_APP_VERSION = '5.14.0';
+var CT_APP_VERSION = '5.16.0';
 var CT_CHANGELOG = {
   version: CT_APP_VERSION,
   date: 'Dicembre 2026',
   title: 'Novità in C-Turni',
   items: [
-    { icon: '🔑', badge: 'Nuovo', title: 'Recupero password',
-      desc: 'Dalla schermata di accesso invii la richiesta all\'amministratore; in Impostazioni puoi cambiare la password in pochi tap.' },
-    { icon: '📋', badge: 'Nuovo', title: 'Agenda iOS 27',
-      desc: 'Avvisi, Appuntamenti e Compiti in sezioni apribili con contatori: ora puoi modificare ogni voce con ✏️.' },
-    { icon: '📷', badge: 'BETA', title: 'Scanner OCR turni',
-      desc: 'Importa i turni da una foto del foglio di servizio: riconoscimento in italiano e revisione prima del salvataggio.' },
-    { icon: '💬', badge: 'Nuovo', title: 'WhatsApp: giorno, settimana o mese',
-      desc: 'Scegli l\'intervallo da condividere con anteprima del testo, oppure copialo negli appunti.' },
-    { icon: '⏰', badge: 'Fix', title: 'Puntualità e stile',
-      desc: 'Notifiche dei turni più puntuali (fuso orario locale e invio immediato), grado affiancato all\'avatar e sezione Info uniformata.' }
+    { icon: '🔔', badge: 'Nuovo', title: 'Notifiche riorganizzate',
+      desc: 'In Impostazioni una sola voce apre la nuova schermata iOS 27 con Notifiche Turni e Notifiche Avanzate riunite: anticipo, promemoria, bacheca e stato FCM.' },
+    { icon: '🎭', badge: 'Nuovo', title: 'Notifiche divertenti',
+      desc: 'Frasi ironiche a rotazione per turni, riposi, ferie, studio e agenda, con tasto "Prova notifica" per ascoltarle subito.' }
   ]
 };
 
@@ -1882,7 +1876,8 @@ function salvaBacheca(){
   renderBachecaDash();
   closeM('m-bacheca');
   window._bachecaEditId = null;
-  if(!old){
+  var _prefsBacheca = lsG('ct_notif_prefs', {});
+  if(!old && _prefsBacheca.bacheca !== false){
     // Nuovo avviso: notifica in-app a tutti i membri, push solo se urgente
     var myUid = String(avviso.daUid || '');
     var repMe = String(me.reparto || '').toLowerCase().replace(/\s+/g, '_');
@@ -3101,10 +3096,11 @@ function _nfNotifQueueRebuild(_force){
           var fireAt = at.getTime() - preMin * 60000;
           if(fireAt <= Date.now()) return;
           var cod = _nfCodPulito(t.codice || t.tipo).toUpperCase();
+          var _funT = _getNotifTesto(t, preMin, _notifFunAttivo());
           jobs.push({
             tag: _nfTagTurno(t), fireAt: fireAt,
-            title: '⏰ C-Turni — Turno ' + cod,
-            body: 'Inizio alle ' + orStr + (t.orario ? ' · ' + t.orario : ''),
+            title: (_funT && _funT.titolo) ? _funT.titolo : ('⏰ C-Turni — Turno ' + cod),
+            body: (_funT && _funT.testo) ? _funT.testo : ('Inizio alle ' + orStr + (t.orario ? ' · ' + t.orario : '')),
             url: './index.html#cal', tipo: 'turno',
             refId: String(t.id || ''), dataISO: ds,
             ora: orStr, startTs: at.getTime()
@@ -4634,6 +4630,9 @@ function aggiornaHeroCard(){
       }
     }
   } catch(e){}
+
+  /* §61 — badge "Eroe del turno festivo" + countdown di Capodanno */
+  try { if(typeof _festAggiornaHero === 'function') _festAggiornaHero(mioTurno); } catch(e){}
 }
 
 // ---- SQUADRA IBRIDA (Task 4) ----
@@ -5901,16 +5900,35 @@ function toggleImpSec(id,arrId){
 }
 // ---- GESTIONE NOTIFICHE ----
 function aggNotifStatus(){
-  var el=document.getElementById("notif-status-txt"),tog=document.getElementById("tog-notif-master");
-  if(!("Notification" in window)){if(el)el.textContent="Non supportate";return;}
+  var el=document.getElementById("notif-status-txt");
+  var elSub=document.getElementById("notif-status-sub");
+  var tog=document.getElementById("tog-notif-master");
+  var prefs=lsG("ct_notif_prefs",{mattina:true,todo:true,agenda:true,festivi:true,preturno:true,bacheca:true});
+  if(!("Notification" in window)){
+    if(el) el.textContent="Non supportate dal browser";
+    if(elSub) elSub.textContent="Non supportate dal browser";
+    return;
+  }
   var p=Notification.permission;
-  if(el){if(p==="granted")el.innerHTML="✓ Attive";else if(p==="denied")el.innerHTML="⛔ Bloccate — sblocca nel browser";else el.textContent="Tocca per abilitare";}
+  var txt = p==="granted" ? "✓ Attive" : (p==="denied" ? "⛔ Bloccate — sblocca nel browser" : "Tocca per abilitare");
+  if(el) el.innerHTML=txt;
+  if(elSub) elSub.textContent=txt;
   if(tog) tog.checked = (p==="granted");
-  var prefs=lsG("ct_notif_prefs",{mattina:true,todo:true,agenda:true,festivi:true,preturno:true});
-  ["mattina","todo","agenda","festivi"].forEach(function(k){
+  ["mattina","todo","agenda","festivi","bacheca"].forEach(function(k){
     var t=document.getElementById("tog-notif-"+k);
     if(t) t.checked = (prefs[k]!==false);
   });
+  /* §63 — stato del toggle "Notifiche divertenti" + token FCM/permessi */
+  var funEl=document.getElementById("tog-notif-fun");
+  if(funEl) funEl.checked = _notifFunAttivo();
+  var fcm=document.getElementById("fcm-status-txt");
+  if(fcm){
+    var meN=lsG("ct_me",null)||{};
+    var tok=String(meN.fcmToken||"") || ((Array.isArray(meN.fcmTokens)&&meN.fcmTokens[0])||"");
+    var permTxt = p==="granted" ? "permesso concesso" : (p==="denied" ? "permesso negato" : "permesso da chiedere");
+    fcm.textContent = (tok ? "✓ Token attivo" : "⚠ Nessun token") + " · " + permTxt +
+      (tok ? "" : " (apri l'app con internet per registrarlo)");
+  }
   var pre=_nfAnticipoMin();
   var subEl=document.getElementById("sub-preturno");
   var labels={60:"1h prima",360:"6h prima",720:"12h prima",1440:"24h prima"};
@@ -5989,6 +6007,8 @@ function _syncNotifPrefs(){
   var me=lsG("ct_me",null);
   if(!me) return;
   me.notif_prefs=lsG("ct_notif_prefs",{});
+  me.notif_prefs.fun=_notifFunAttivo();
+  me.notif_fun=_notifFunAttivo();
   me.notif_pre=_nfAnticipoMin();
   lsS("ct_me",me);
   window.FirebaseModule.saveUserProfile(sess.userId,me,me.reparto).catch(function(){});
@@ -6005,6 +6025,201 @@ function inviaNotifTest(){
   });
   toast("🔔 Notifica inviata","ok");
 }
+
+/* ══════════════════════════════════════════════════════════════════════
+   §63 · NOTIFICHE DIVERTENTI — frasi ironiche a rotazione
+   ----------------------------------------------------------------------
+   Toggle utente: localStorage `ct_notif_fun` (0/1), sincronizzato anche in
+   `notif_prefs.fun` sul profilo Firestore. L'helper `_getNotifTesto()` è
+   usato dalla coda pre-turno, dai promemoria Agenda/To-Do e dal pulsante
+   "Prova notifica". Quando è OFF restituisce stringhe vuote: i chiamanti
+   ricadono sui testi standard (zero regressioni).
+   ══════════════════════════════════════════════════════════════════════ */
+function _notifFunAttivo(){
+  try { return localStorage.getItem('ct_notif_fun') === '1'; } catch(e){ return false; }
+}
+
+var _NOTIF_FUN = {
+  mattina: [
+    '☕ Il caffè è già in stato di allerta: tra {ore}h hai turno {sigla} ({orario}).',
+    '🌅 Buongiorno (si fa per dire): tra {ore}h si attacca con {sigla}. Divisa pronta?',
+    '⏰ Il letto ti supplica di restare, ma il turno {sigla} ({orario}) non aspetta.',
+    '🥐 Cornetto caldo e pazienza fredda: tra {ore}h inizia il tuo {sigla} ({orario}).',
+    '🚨 Sveglia tattica in arrivo: tra {ore}h sei di {sigla}. Coraggio, prima inizi e prima smonti!'
+  ],
+  pomeriggio: [
+    '🍝 Digerisci in fretta: tra {ore}h inizia il {sigla} ({orario}).',
+    "☀️ Mentre gli altri pensano all'aperitivo, tu prepari il turno {sigla} ({orario}).",
+    '⚡ Ricarica le batterie: tra {ore}h si entra in servizio ({sigla}).',
+    '☕ Pennichella annullata per esigenze di servizio: tra {ore}h attacchi col {sigla} ({orario}).',
+    '🕒 Il pomeriggio è giovane, il tuo turno {sigla} ({orario}) parte tra {ore}h!'
+  ],
+  notte: [
+    '🦉 Modalità gufo attivata: tra {ore}h turno Notte ({orario}). Fai scorta di caffè!',
+    '🌙 La città dorme, tu vegli (e sbadigli). Turno Notte tra {ore}h.',
+    '📻 Radio accesa e occhi aperti: tra {ore}h si parte con la Notte ({orario}).',
+    '🦇 Il turno dei veri eroi (e degli insonni): Notte ({orario}) tra {ore}h.',
+    '✨ Stelle in cielo e caffè in thermos: tra {ore}h inizia la Notte ({orario}).'
+  ],
+  consorziato: [
+    '🚗 Trasferta in vista! Tra {ore}h turno {sigla} {caserma}. Controlla se offrono il caffè.',
+    '🗺️ Oggi si gioca fuori casa: turno {sigla} tra {ore}h. Navigatore pronto?',
+    '🧭 Missione fuori porta: tra {ore}h sei di {sigla} {caserma}. Fatti valere!',
+    '🎒 Valigia no, ma divisa sì: tra {ore}h turno consorziato {sigla} ({orario}).'
+  ],
+  riposo: [
+    '🛋️ Allerta massima: domani è RIPOSO! Spegni la sveglia e non rispondere a nessuno.',
+    '🔋 Modalità divano autorizzata: goditi il tuo {sigla}, te lo sei meritato.',
+    '🔕 Radio spenta, telefono in silenzioso: domani è {sigla} sacro!',
+    '😎 Nessun orario, nessuna fretta: domani comanda il {sigla}.'
+  ],
+  ferie: [
+    "🏖️ Chi è di turno? Non tu! Goditi le Ferie e dimentica l'orario.",
+    '✈️ Servizio sospeso per manifesta libertà. Buona licenza!',
+    '🌴 Avviso urgente: zero turni in vista. Dedicati solo al relax!',
+    '🧳 Modalità vacanza inserita: i turni possono aspettare, goditi la licenza!'
+  ],
+  studio: [
+    '📚 Niente pattuglia, oggi si combatte sui libri! Buon Permesso Studio.',
+    "⏱️ Uscita tattica in programma: oggi hai un Permesso Orario. Scappa appena scatta l'ora!",
+    '🎓 Oggi il tuo turno è tra codici e appunti: in bocca al lupo per lo studio!',
+    '⚡ Permesso attivo in giornata: orologio puntato e fuga strategica autorizzata.'
+  ],
+  agenda: [
+    '📌 Promemoria dal tuo io del passato: {titolo}. Non fare finta di niente!',
+    "✅ C'è un compito che ti guarda male: {titolo}.",
+    '🔔 Drin drin! Prima che ti passi di mente: {titolo}.',
+    '🗓️ Segnato in Agenda e confermato: {titolo}. Non fartelo scappare!'
+  ]
+};
+
+/* Categoria della frase in base al turno (o 'agenda' per i promemoria) */
+function _notifCategoria(turno){
+  var cod = String((turno && (turno.codice || turno.tipo)) || '').toUpperCase();
+  var tp  = String((turno && turno.tipo) || '').toLowerCase();
+  if(tp === 'agenda') return 'agenda';
+  if(/^(M|ML|OBBM)$/.test(cod) || tp === 'mattina' || tp === 'ml' || tp === 'obbm') return 'mattina';
+  if(/^(P|PL|OBBP)$/.test(cod) || tp === 'pomeriggio' || tp === 'pl' || tp === 'obbp') return 'pomeriggio';
+  if(cod === 'N' || cod === 'S' || tp === 'notte' || tp === 'sera') return 'notte';
+  if(/^(CM|CML|CP|CPL)$/.test(cod) || tp === 'cm' || tp === 'cml' || tp === 'cp' ||
+     tp === 'cpl' || tp === 'consorziato') return 'consorziato';
+  if(cod === 'R' || cod === 'RR' || cod === 'RECUPERO ORE' || tp === 'riposo' || tp === 'recupero') return 'riposo';
+  if(cod === 'F' || cod === 'L' || tp === 'ferie' || tp === 'licenza') return 'ferie';
+  if(cod === 'PSTUDIO' || tp === 'studio' || tp === 'permesso' || tp === 'corso' ||
+     ['937','104','LS','FEST','CORSO','ESAME'].indexOf(cod) !== -1) return 'studio';
+  return 'mattina';
+}
+
+/* Etichetta leggibile per le sigle non lavorative */
+function _notifSiglaTxt(cat, cod){
+  if(cat === 'riposo') return cod === 'RR' ? 'Recupero' : (cod === 'RECUPERO ORE' ? 'Recupero ore' : 'Riposo');
+  if(cat === 'ferie')  return cod === 'L' ? 'Licenza' : 'Ferie';
+  if(cat === 'studio') return 'Permesso studio';
+  return cod || 'in servizio';
+}
+
+/* §63 — testo notifica (stile standard quando `fun` è OFF) */
+function _getNotifTesto(turno, oreAnticipo, isFun){
+  var fun = (isFun === undefined) ? _notifFunAttivo() : !!isFun;
+  if(!fun) return { titolo: '', testo: '', fun: false, categoria: '' };
+  var cat = _notifCategoria(turno);
+  var lista = _NOTIF_FUN[cat] || _NOTIF_FUN.mattina;
+  var cod = String((turno && (turno.codice || turno.tipo)) || '').toUpperCase();
+  var orario = String((turno && turno.orario) || '').trim();
+  if(!orario || !/\d/.test(orario)) orario = 'orario da definire';
+  var caserma = String((turno && turno.consorziataCaserma) || '').trim();
+  var oreN = Number(oreAnticipo);
+  if(isNaN(oreN) || oreN < 0) oreN = 0;
+  var ore = (oreN >= 60) ? (Math.round(oreN / 6) / 10) : (Math.round((oreN / 60) * 10) / 10);
+  var tpl = lista[Math.floor(Math.random() * lista.length)] || lista[0];
+  var testo = String(tpl)
+    .replace(/\{ore\}/g, String(ore))
+    .replace(/\{sigla\}/g, cat === 'agenda' ? '' : _notifSiglaTxt(cat, cod))
+    .replace(/\{orario\}/g, orario)
+    .replace(/\{caserma\}/g, caserma ? ('· ' + caserma) : '')
+    .replace(/\{titolo\}/g, String((turno && (turno.titolo || turno.tit)) || 'il tuo impegno'));
+  testo = testo.replace(/\s{2,}/g, ' ').replace(/\s+([.,!?])/g, '$1').trim();
+  var emoji = (/^([^\w]+)/.exec(testo) || ['', ''])[1].trim();
+  var titolo = 'C-Turni — ' + (emoji ? emoji + ' ' : '🎭 ')
+             + (cat === 'agenda' ? 'Promemoria' : (cod || 'Turno'));
+  return { titolo: titolo, testo: testo, fun: true, categoria: cat };
+}
+window._getNotifTesto   = _getNotifTesto;
+window._notifFunAttivo  = _notifFunAttivo;
+window._notifCategoria  = _notifCategoria;
+
+/* ── Schermata dedicata "Notifiche" (figlia di .cont) ───────────────── */
+function apriSubpagNotifiche(){
+  _subpagMostra('subpag-notifiche');
+  try { aggNotifStatus(); } catch(e){}
+  try { if(navigator.vibrate) navigator.vibrate(6); } catch(e){}
+}
+window.apriSubpagNotifiche = apriSubpagNotifiche;
+
+/* Toggle 🎭 Notifiche divertenti: salva, sincronizza e RIGENERA la coda */
+function toggleNotifFun(on){
+  try { localStorage.setItem('ct_notif_fun', on ? '1' : '0'); } catch(e){}
+  var el = document.getElementById('tog-notif-fun');
+  if(el) el.checked = !!on;
+  try { _syncNotifPrefs(); } catch(e){}
+  try { aggNotifStatus(); } catch(e){}
+  try { if(typeof _nfNotifQueueRebuild === 'function') _nfNotifQueueRebuild(true); } catch(e){}
+  try { haptic('success'); } catch(e){}
+  toast(on ? '🎭 Notifiche divertenti attive' : '🔔 Notifiche standard ripristinate', 'ok');
+}
+window.toggleNotifFun = toggleNotifFun;
+
+/* Prova immediata con lo stile attivo (standard o divertente) */
+function _nfProvaNotifica(){
+  var fun = _notifFunAttivo();
+  var turno = null;
+  try {
+    var me = lsG('ct_me', null);
+    if(me){
+      var now = new Date();
+      var oggi = now.getFullYear() + '-' + ('0' + (now.getMonth() + 1)).slice(-2) + '-' + ('0' + now.getDate()).slice(-2);
+      turno = _mioTurnoDelGiorno(lsG('ct_t', []), me, oggi);
+    }
+  } catch(e){}
+  if(!turno) turno = { codice: 'M', tipo: 'mattina', orario: '06:00-14:00' };
+  var pre = (typeof _nfAnticipoMin === 'function') ? _nfAnticipoMin() : 60;
+  var obj = _getNotifTesto(turno, pre, fun);
+  var cod = String(turno.codice || turno.tipo || 'M').toUpperCase();
+  var titolo = (obj && obj.titolo) ? obj.titolo : ('⏰ C-Turni — Turno ' + cod);
+  var orario = String(turno.orario || '');
+  var body = (obj && obj.testo) ? obj.testo
+           : ('Inizio alle ' + (orario.split('-')[0].trim() || '06:00') + (orario ? ' · ' + orario : ''));
+  try {
+    if('Notification' in window && Notification.permission === 'granted'){
+      _nfShow(titolo, { body: body, tag: 'ct-prova-' + Date.now(), url: './index.html#dash' });
+    }
+  } catch(e){}
+  toast('🔔 ' + titolo + ' — ' + body, 'ok');
+  try { haptic('success'); } catch(e){}
+}
+window._nfProvaNotifica = _nfProvaNotifica;
+
+/* Rigenera subito la coda locale (utile dopo cambi di preferenze) */
+function _nfRigeneraCoda(){
+  var done = function(n){
+    toast('🔄 Coda notifiche rigenerata' + (n ? ' (' + n + ' programmate)' : ''), 'ok');
+    try { aggNotifStatus(); } catch(e){}
+  };
+  try {
+    if(typeof _nfNotifPurgeTurniFuturi === 'function') _nfNotifPurgeTurniFuturi();
+    if(typeof _nfNotifQueueRebuild === 'function'){
+      var p = _nfNotifQueueRebuild(true);
+      if(p && typeof p.then === 'function'){
+        p.then(done).catch(function(){ done(0); });
+        return;
+      }
+      done(0);
+      return;
+    }
+  } catch(e){}
+  done(0);
+}
+window._nfRigeneraCoda = _nfRigeneraCoda;
 
 // ---- FESTIVIT ----
 // (isFestivo e checkFestivoTurno definiti sopra con logica completa)
@@ -6078,6 +6293,9 @@ function schedulaNotifTodo(item){
   var dt=new Date(item.data+"T"+ora+":00"),ms=dt-Date.now();if(ms<=0)return;
   var titolo="\u2705 C-Turni \u2014 "+item.tit;
   var body=(item.prio==="alta"?"\uD83D\uDD34 Alta priorit\u00E0 | ":"")+(item.note||"Promemoria di oggi");
+  /* §63 — stile divertente (facoltativo) per i promemoria dei compiti */
+  var _funTd = _getNotifTesto({ tipo:'agenda', titolo: item.tit }, 0, _notifFunAttivo());
+  if(_funTd && _funTd.testo){ titolo = _funTd.titolo || titolo; body = _funTd.testo; }
   // Schedula push FCM — retry se FirebaseModule non ancora pronto
   function _doSchedule(){
     var sess=lsG("ct_session",null);
@@ -6185,6 +6403,9 @@ function schedulaNotifAgenda(item){
   var ms=scheduleAt-Date.now();if(ms<=0)return;
   var titoloAg="\uD83D\uDCC5 C-Turni \u2014 "+item.tit;
   var bodyAg=(item.ora?"Ore "+item.ora+" | ":"")+(item.luogo||"");
+  /* §63 — stile divertente (facoltativo) per gli appuntamenti */
+  var _funAg = _getNotifTesto({ tipo:'agenda', titolo: item.tit }, item.notif||0, _notifFunAttivo());
+  if(_funAg && _funAg.testo){ titoloAg = _funAg.titolo || titoloAg; bodyAg = _funAg.testo; }
   function _doScheduleAg(){
     var sess=lsG("ct_session",null);
     if(sess&&sess.userId&&window.FirebaseModule&&typeof window.FirebaseModule.schedulePush==="function"){
@@ -11916,7 +12137,7 @@ function _subpagSposta(){}
 var CT_SUPERADMIN_UID = '37YGzwsnLMRbsNEhi5sgzVP5Ixx1';
 /* Suffisso di release "silenziosa": allineato ai `?v=` di index.html e al
    CACHE_NAME del service worker. NON tocca CT_APP_VERSION / CT_CHANGELOG. */
-var CT_ASSET_TAG = '5.14.0';
+var CT_ASSET_TAG = '5.16.0';
 
 function _saUid(){
   try {
@@ -14163,6 +14384,8 @@ function vaiBN(pg, idx) {
     /* §54 — la riga Console Superadmin deve esserci sempre (solo per l'UID) */
     try { if(typeof _saBindOpenRow === 'function') _saBindOpenRow(); } catch(e){}
     try { if(typeof _saInjectSettingsRow === 'function') _saInjectSettingsRow(); } catch(e){}
+    /* §61 — sincronizza lo switch "Effetti Festivi" */
+    try { if(window.ctFestivita && typeof setEffettiFestiviUI === 'function') setEffettiFestiviUI(window.ctFestivita.isEnabled()); } catch(e){}
   }
   if(pg==="pers"){ renderPers(); if(typeof _renderStatoComando==='function') _renderStatoComando(); }
   if(pg==="cal") { renderCal(); renderTodoAg(_tdFiltroAg); renderAgendaPg(); }
@@ -19218,5 +19441,521 @@ window.ocrRenderRighe = ocrRenderRighe;
 window.ocrToggle = ocrToggle;
 window.ocrEdit = ocrEdit;
 window.ocrConferma = ocrConferma;
+
+/* ══════════════════════════════════════════════════════════════════════
+   §61 · MOTORE FESTIVITÀ (window.ctFestivita)
+   ----------------------------------------------------------------------
+   Determina la festività attiva (data reale o override di test salvato in
+   sessionStorage `ct_fest_preview` dal Superadmin). Rispetta il toggle
+   utente `ct_effetti_festivi` (default ON). Nessun popup bloccante:
+   solo badge discreti, pillole e particelle GPU.
+   ══════════════════════════════════════════════════════════════════════ */
+window.ctFestivita = (function () {
+  var TKEY = 'ct_effetti_festivi';
+  var PKEY = 'ct_fest_preview';
+  var PTS  = 'ct_fest_preview_ts';
+
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  function sameDay(a, b) {
+    return a && b && a.getFullYear() === b.getFullYear() &&
+           a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+  }
+  function isEnabled() {
+    try {
+      var v = localStorage.getItem(TKEY);
+      return v === null ? true : (v === '1' || v === 'true');
+    } catch (e) { return true; }
+  }
+  function setEnabled(on) {
+    try { localStorage.setItem(TKEY, on ? '1' : '0'); } catch (e) {}
+    if (!on && typeof window._festClearEffects === 'function') {
+      try { window._festClearEffects(); } catch (e) {}
+    }
+    apply();
+    try { if (typeof window.setEffettiFestiviUI === 'function') window.setEffettiFestiviUI(!!on); } catch (e) {}
+    return !!on;
+  }
+  function getPreview() {
+    try { return sessionStorage.getItem(PKEY) || ''; } catch (e) { return ''; }
+  }
+  function setPreview(v) {
+    try {
+      if (!v || v === 'auto') {
+        sessionStorage.removeItem(PKEY);
+        sessionStorage.removeItem(PTS);
+      } else {
+        sessionStorage.setItem(PKEY, String(v));
+        sessionStorage.setItem(PTS, String(Date.now()));
+      }
+    } catch (e) {}
+    return apply();
+  }
+
+  /* Pasqua — algoritmo di Gauss/Meeus (gregoriano) */
+  function easter(y) {
+    var a = y % 19, b = Math.floor(y / 100), c = y % 100;
+    var d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25);
+    var g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30;
+    var i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7;
+    var m = Math.floor((a + 11 * h + 22 * l) / 451);
+    var month = Math.floor((h + l - 7 * m + 114) / 31);
+    var day = ((h + l - 7 * m + 114) % 31) + 1;
+    return new Date(y, month - 1, day);
+  }
+
+  /* Stato festività per una data (+ eventuale preview) */
+  function compute(date, preview) {
+    var now = date || new Date();
+    var m = now.getMonth() + 1, day = now.getDate(), y = now.getFullYear();
+    var hour = now.getHours();
+    var prev = (preview === undefined) ? getPreview() : preview;
+    if (prev) {
+      if (prev === 'natale')     return { theme: 'natale',     event: 'natale',    name: 'Natale' };
+      if (prev === 'capodanno')  return { theme: 'natale',     event: 'capodanno', name: 'Capodanno' };
+      if (prev === 'pasqua')     return { theme: 'pasqua',     event: 'pasqua',    name: 'Pasqua' };
+      if (prev === '5giu')       return { theme: 'arma',       event: 'arma',      name: "Festa dell'Arma", accent: 'arma' };
+      if (prev === 'ferragosto') return { theme: 'ferragosto', event: 'ferragosto', name: 'Ferragosto' };
+      if (prev === 'san_giovanni_gualberto') return { theme: 'san_giovanni_gualberto', event: 'san_giovanni_gualberto', name: 'San Giovanni Gualberto', accent: 'foresta' };
+      if (prev === 'festa_albero') return { theme: 'festa_albero', event: 'festa_albero', name: "Festa dell'Albero", accent: 'albero' };
+      if (prev === 'halloween')  return { theme: 'halloween',  event: 'halloween', name: 'Halloween' };
+    }
+    /* Natale: 8 dicembre – 6 gennaio (con sotto-eventi) */
+    if ((m === 12 && day >= 8) || (m === 1 && day <= 6)) {
+      var ev = 'natale_periodo';
+      if (m === 12 && day === 8) ev = 'immacolata';
+      else if (m === 12 && day >= 24 && day <= 26) ev = 'natale';
+      else if (m === 12 && day === 31) ev = 'capodanno';
+      else if (m === 1 && day === 1) ev = 'capodanno';
+      else if (m === 1 && day === 6) ev = 'epifania';
+      return { theme: 'natale', event: ev, name: 'Natale' };
+    }
+    var e = easter(y);
+    if (sameDay(now, e)) return { theme: 'pasqua', event: 'pasqua', name: 'Pasqua' };
+    var ep = new Date(e.getFullYear(), e.getMonth(), e.getDate() + 1, 12, 0, 0, 0);
+    if (sameDay(now, ep)) return { theme: 'pasqua', event: 'pasquetta', name: 'Pasquetta' };
+    if (m === 4 && day === 25)  return { theme: '', event: 'liberazione', name: 'Liberazione', accent: 'tricolore' };
+    if (m === 5 && day === 1)   return { theme: '', event: 'lavoratori',  name: 'Festa dei Lavoratori' };
+    if (m === 6 && day === 2)   return { theme: '', event: 'repubblica',  name: 'Festa della Repubblica', accent: 'tricolore' };
+    if (m === 6 && day === 5)   return { theme: 'arma', event: 'arma', name: "Festa dell'Arma", accent: 'arma' };
+    /* §61.5 — San Giovanni Gualberto, Patrono dei Forestali */
+    if (m === 7 && day === 12)  return { theme: 'san_giovanni_gualberto', event: 'san_giovanni_gualberto', name: 'San Giovanni Gualberto', accent: 'foresta' };
+    if (m === 8 && day === 15)  return { theme: 'ferragosto', event: 'ferragosto', name: 'Ferragosto' };
+    if (m === 10 && day === 31) {
+      /* Halloween: spettacolo serale/notturno */
+      return { theme: hour >= 18 ? 'halloween' : '', event: 'halloween', name: 'Halloween' };
+    }
+    if (m === 11 && day === 1)  return { theme: '', event: 'ognissanti', name: 'Ognissanti' };
+    /* §61.5 — Festa dell'Albero (Giornata Nazionale degli Alberi) */
+    if (m === 11 && day === 21) return { theme: 'festa_albero', event: 'festa_albero', name: "Festa dell'Albero", accent: 'albero' };
+    return { theme: '', event: '', name: '' };
+  }
+
+  /* Badge ironico "Eroe del turno festivo" */
+  function badge(turno) {
+    if (!isEnabled()) return null;
+    var st = compute(new Date(), getPreview());
+    if (!st || !st.event) return null;
+    var cod = String((turno && (turno.codice || turno.tipo)) || '').toUpperCase();
+    var lav = false;
+    try {
+      lav = !!(turno && (typeof _turnoLavorativo === 'function') && _turnoLavorativo(turno));
+    } catch (e) { lav = false; }
+    var riposo = (!turno) || cod === 'R' || cod === 'RR' || cod === 'F' || cod === 'L';
+    var e = st.event;
+    var txt = null;
+    if (e === 'natale') {
+      txt = lav ? "🎄 In prima linea anche a Natale — Panettone d'ufficio assicurato"
+                : (riposo ? '🎁 Riposo sacro: spegni la radio' : null);
+    } else if (e === 'capodanno') {
+      var n = new Date();
+      var isNewYearDay = (n.getMonth() === 0 && n.getDate() === 1);
+      if (lav) txt = isNewYearDay ? "🎆 Primo turno dell'anno, stessi colleghi"
+                                  : '🥂 Notte di Capodanno: brindisi con la radio accesa';
+    } else if (e === 'epifania') {
+      txt = lav ? '🧦 La Befana ha portato un turno... e niente carbone (forse)' : null;
+    } else if (e === 'immacolata') {
+      txt = lav ? '🎄 Si parte con le feste — Albero fatto, turno pure' : null;
+    } else if (e === 'pasqua') {
+      txt = lav ? "🐣 Sorpresa nell'uovo: un turno!" : null;
+    } else if (e === 'pasquetta') {
+      txt = lav ? '🥩 Grigliata rimandata per esigenze di servizio' : null;
+    } else if (e === 'liberazione' || e === 'repubblica') {
+      txt = lav ? '🇮🇹 Festivo in servizio — Onore al turno' : null;
+    } else if (e === 'lavoratori') {
+      txt = lav ? '🛠️ Festa dei Lavoratori... celebrata lavorando' : null;
+    } else if (e === 'arma') {
+      txt = lav ? '🔥 Buon 5 Giugno — Nei secoli fedele (anche sul turno N)' : null;
+    } else if (e === 'ferragosto') {
+      txt = lav ? '🏖️ Tutti al mare, tu tieni su la baracca — +10 punti stima' : null;
+    } else if (e === 'halloween') {
+      txt = (cod === 'N') ? '🎃 Turno di notte ad Halloween: occhio ai rumori in caserma' : null;
+    } else if (e === 'ognissanti') {
+      txt = lav ? '🍂 Festivo in servizio' : null;
+    } else if (e === 'san_giovanni_gualberto') {
+      /* Visibile a TUTTI in quella data (patrono dei Forestali) */
+      txt = '🌲 San Giovanni Gualberto — Patrono dei Forestali: onore al servizio nei boschi (e in ufficio)';
+    } else if (e === 'festa_albero') {
+      /* Visibile a TUTTI in quella data */
+      txt = "🌳 Festa dell'Albero — Pianta un albero, ma prima controlla il turno";
+    }
+    if (!txt) return null;
+    return { text: txt, accent: st.accent || '', event: e, theme: st.theme || '' };
+  }
+
+  /* Conto alla rovescia di Capodanno (31/12 dalle 20:00) */
+  function countdown(now) {
+    now = now || new Date();
+    var prev = getPreview();
+    if (prev === 'capodanno') {
+      var started = 0;
+      try { started = Number(sessionStorage.getItem(PTS) || 0); } catch (e) { started = 0; }
+      var left = 60 - Math.floor((Date.now() - started) / 1000);
+      if (left < 0) left = 0;
+      return { ms: left * 1000, done: left === 0,
+               text: '⏳ -00:00:' + pad2(left) + ' al nuovo anno' };
+    }
+    if (now.getMonth() !== 11 || now.getDate() !== 31) return null;
+    if (now.getHours() < 20) return null;
+    var target = new Date(now.getFullYear() + 1, 0, 1, 0, 0, 0, 0);
+    var ms = target.getTime() - now.getTime();
+    if (ms <= 0) return { ms: 0, done: true, text: '🎆 Buon anno!' };
+    var s = Math.floor(ms / 1000);
+    var hh = Math.floor(s / 3600), mm = Math.floor((s % 3600) / 60), ss = s % 60;
+    return { ms: ms, done: false, text: '⏳ -' + pad2(hh) + ':' + pad2(mm) + ':' + pad2(ss) + ' al nuovo anno' };
+  }
+
+  function getActiveTheme() {
+    if (!isEnabled()) return '';
+    var st = compute(new Date(), getPreview());
+    return st ? (st.theme || '') : '';
+  }
+  function getActive() {
+    return compute(new Date(), getPreview());
+  }
+  function apply() {
+    var st = getActive();
+    var on = isEnabled();
+    try {
+      document.documentElement.setAttribute('data-fest', on ? (st.theme || '') : '');
+      document.documentElement.setAttribute('data-fest-event', on ? (st.event || '') : '');
+    } catch (e) {}
+    try { if (typeof window._festAggiornaHero === 'function') window._festAggiornaHero(); } catch (e) {}
+    return st;
+  }
+
+  return {
+    KEY: TKEY,
+    isEnabled: isEnabled,
+    setEnabled: setEnabled,
+    getPreview: getPreview,
+    setPreview: setPreview,
+    getActive: getActive,
+    getActiveTheme: getActiveTheme,
+    badge: badge,
+    countdown: countdown,
+    easter: easter,
+    compute: compute,
+    apply: apply
+  };
+})();
+
+/* ══════════════════════════════════════════════════════════════════════
+   §61.1 · EFFETTI VISIVI GPU-ONLY (max 20 particelle, 3–4s)
+   Solo `transform` e `opacity`; nessun popup bloccante all'avvio.
+   ══════════════════════════════════════════════════════════════════════ */
+var _festReduced = false;
+try {
+  _festReduced = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+} catch (e) {}
+
+function _festLayer() {
+  var el = document.getElementById('ct-fest-layer');
+  if (el) return el;
+  el = document.createElement('div');
+  el.id = 'ct-fest-layer';
+  el.className = 'ct-fest-layer';
+  el.setAttribute('aria-hidden', 'true');
+  document.body.appendChild(el);
+  return el;
+}
+
+function _festClearEffects() {
+  var el = document.getElementById('ct-fest-layer');
+  if (el) el.innerHTML = '';
+  var card = document.getElementById('hero-card');
+  if (card && card.classList) {
+    ['tricolore', 'arma', 'foresta', 'albero'].forEach(function (a) { card.classList.remove('fest-' + a); });
+    card.classList.remove('fest-sun');
+  }
+  var gb = document.getElementById('hero-grade-badge');
+  if (gb) gb.classList.remove('fest-grade-shimmer');
+}
+
+/* kinds: snow (20) | spark (16) | confetti (20) | sun (glow) */
+function _festBurst(kind, durMs) {
+  if (_festReduced) return;
+  if (window.ctFestivita && !window.ctFestivita.isEnabled()) return;
+  var layer = _festLayer();
+  if (!layer) return;
+  var old = layer.querySelectorAll('.ct-fest-p');
+  for (var oi = old.length - 1; oi >= 0; oi--) {
+    if (old[oi].parentNode) old[oi].parentNode.removeChild(old[oi]);
+  }
+  var dur = Math.max(2000, Math.min(4200, Number(durMs) || 3500));
+
+  if (kind === 'sun') {
+    var sun = document.createElement('div');
+    sun.className = 'ct-fest-p ct-fest-sun';
+    sun.style.animationDuration = (dur + 600) + 'ms';
+    layer.appendChild(sun);
+    setTimeout(function () { if (sun.parentNode) sun.parentNode.removeChild(sun); }, dur + 900);
+    return;
+  }
+
+  var n = kind === 'spark' ? 16 : 20;
+  var glyphs = kind === 'snow' ? ['❄', '❅', '❆'] : (kind === 'spark' ? ['✨', '⭐', '🌟'] : ['🎊', '🎉', '✦']);
+  for (var i = 0; i < n; i++) {
+    var p = document.createElement('span');
+    p.className = 'ct-fest-p ct-fest-' + kind;
+    var left = Math.round(Math.random() * 96);
+    var dx = Math.round((Math.random() - 0.5) * 90);
+    var rot = Math.round((Math.random() - 0.5) * 720);
+    var scale = (kind === 'confetti' ? 0.9 : 0.8) + Math.random() * 0.7;
+    var delay = Math.round(Math.random() * 400);
+    var size = (kind === 'snow' ? 11 : 13) + Math.round(Math.random() * 7);
+    p.textContent = glyphs[i % glyphs.length];
+    p.style.cssText = 'left:' + left + 'vw;font-size:' + size + 'px;'
+      + '--dx:' + dx + 'px;--rot:' + rot + 'deg;--sc:' + scale.toFixed(2) + ';'
+      + 'animation-duration:' + (dur + Math.round(Math.random() * 500)) + 'ms;'
+      + 'animation-delay:' + delay + 'ms;';
+    layer.appendChild(p);
+    (function (node) {
+      setTimeout(function () { if (node.parentNode) node.parentNode.removeChild(node); }, dur + 900);
+    })(p);
+  }
+}
+window._festBurst = _festBurst;
+window._festClearEffects = _festClearEffects;
+
+/* ── §61.2 · Badge "Eroe del turno festivo" + countdown Capodanno ──── */
+var _festTickTimer = null;
+
+function _festMioTurnoOggi(){
+  try {
+    var me = lsG('ct_me', null);
+    if (!me) return null;
+    var now = new Date();
+    var oggi = now.getFullYear() + '-' + ('0' + (now.getMonth() + 1)).slice(-2) + '-' + ('0' + now.getDate()).slice(-2);
+    return _mioTurnoDelGiorno(lsG('ct_t', []), me, oggi);
+  } catch (e) { return null; }
+}
+
+function _festAggiornaHero(turno){
+  var badgeEl = document.getElementById('hero-fest-badge');
+  var card    = document.getElementById('hero-card');
+  var CF      = window.ctFestivita;
+  if (!card || !CF) return;
+  if (turno === undefined) turno = _festMioTurnoOggi();
+  var logged = false;
+  try { logged = !!lsG('ct_me', null); } catch (e) { logged = false; }
+  if (card.classList) {
+    ['tricolore', 'arma', 'foresta', 'albero'].forEach(function (a) { card.classList.remove('fest-' + a); });
+  }
+  var b = null;
+  if (logged) { try { b = CF.badge(turno); } catch (e) { b = null; } }
+  if (badgeEl) {
+    if (b && CF.isEnabled()) {
+      badgeEl.textContent = b.text;
+      badgeEl.style.display = '';
+      badgeEl.setAttribute('data-accent', b.accent || '');
+    } else {
+      badgeEl.style.display = 'none';
+      badgeEl.textContent = '';
+    }
+  }
+  if (b && b.accent && card.classList) card.classList.add('fest-' + b.accent);
+  _festCountdown();
+}
+
+function _festCountdown(){
+  var el = document.getElementById('hero-countdown');
+  var CF = window.ctFestivita;
+  if (!el || !CF) return;
+  var cd = null;
+  try { cd = CF.countdown(); } catch (e) { cd = null; }
+  if (!cd || !CF.isEnabled()) {
+    el.style.display = 'none';
+    _festStopTick();
+    return;
+  }
+  el.textContent = cd.text;
+  el.style.display = '';
+  _festStartTick();
+}
+function _festStartTick(){
+  if (_festTickTimer) return;
+  _festTickTimer = setInterval(function(){
+    var el = document.getElementById('hero-countdown');
+    var CF = window.ctFestivita;
+    if (!el || !CF || !CF.isEnabled()) {
+      _festStopTick();
+      if (el) el.style.display = 'none';
+      return;
+    }
+    var cd = CF.countdown();
+    if (!cd) {
+      _festStopTick();
+      el.style.display = 'none';
+      _festNewYear();
+      return;
+    }
+    el.textContent = cd.text;
+  }, 1000);
+}
+function _festStopTick(){
+  if (_festTickTimer) { clearInterval(_festTickTimer); _festTickTimer = null; }
+}
+
+/* Mezzanotte: coriandoli + auguri (una sola volta per sessione) */
+function _festNewYear(){
+  var key = 'ct_fest_ny_done';
+  try { if (sessionStorage.getItem(key) === '1') return; } catch (e) { return; }
+  var isPreview = false;
+  try { isPreview = sessionStorage.getItem('ct_fest_preview') === 'capodanno'; } catch (e) {}
+  var now = new Date();
+  var fresh = (now.getMonth() === 0 && now.getDate() === 1 && now.getHours() === 0 && now.getMinutes() < 5);
+  if (!isPreview && !fresh) return;
+  try { sessionStorage.setItem(key, '1'); } catch (e) {}
+  _festBurst('confetti', 3500);
+  try { haptic('success'); } catch (e) {}
+  toast('🎆 Buon anno dalla Caserma — coriandoli per te', 'ok');
+}
+
+/* ── §61.3 · Easter egg a gesture (5 tap Hero/Meteo, 7 tap Grado) ──── */
+var _festTaps = {};
+function _festTap(key, max, ms, fn, tapEl){
+  var t = _festTaps[key] || (_festTaps[key] = { n: 0, at: 0 });
+  var now = Date.now();
+  if (now - t.at > (ms || 2000)) t.n = 0;
+  t.at = now;
+  t.n++;
+  if (t.n < max) return;
+  t.n = 0;
+  try {
+    if (tapEl && tapEl.classList) {
+      tapEl.classList.add('fest-tap-pulse');
+      setTimeout(function(){ try { tapEl.classList.remove('fest-tap-pulse'); } catch (e) {} }, 460);
+    }
+  } catch (e) {}
+  try { fn(); } catch (e) { console.warn('[fest]', e); }
+}
+
+function _festEggMeteo(){
+  var CF = window.ctFestivita;
+  if (CF && !CF.isEnabled()) return;
+  var now = new Date();
+  var m = now.getMonth() + 1, d = now.getDate();
+  var inverno = (m === 12 && d >= 8) || (m === 1 && d <= 6);
+  var estate  = (m === 7 || m === 8);
+  var st = CF ? CF.getActive() : {};
+  if (inverno || (st && st.theme === 'natale')) {
+    _festBurst('snow', 4000);
+    try { haptic('light'); } catch (e) {}
+    toast('❄️ Allerta meteo in Caserma: catene a bordo consigliate', 'ok');
+    return;
+  }
+  if (estate) {
+    _festBurst('sun', 3200);
+    try { haptic('success'); } catch (e) {}
+    toast('☀️ Allerta caldo in Caserma: aria condizionata al massimo', 'ok');
+    return;
+  }
+  _festBurst('spark', 3000);
+  try { haptic('light'); } catch (e) {}
+  var frasi = [
+    '🌤️ Meteo del turno: nuvoloso con schiarite sindacali',
+    '🌧️ Pioggia di straordinari in arrivo: ombrello consigliato',
+    '⛅ Cielo variabile, come i turni del mese',
+    '🌫️ Nebbia in caserma: visibilità ottima sul caffè',
+    '🌬️ Vento di riforma: tieni saldo il tesserino'
+  ];
+  toast(frasi[Math.floor(Math.random() * frasi.length)], 'ok');
+}
+
+function _festEggGrado(){
+  var CF = window.ctFestivita;
+  if (CF && !CF.isEnabled()) return;
+  var gb = document.getElementById('hero-grade-badge');
+  if (gb && gb.classList) {
+    gb.classList.add('fest-grade-shimmer');
+    setTimeout(function(){ try { gb.classList.remove('fest-grade-shimmer'); } catch (e) {} }, 2400);
+  }
+  try { haptic('success'); } catch (e) {}
+  var frasi = [
+    '✨ Grado lucidato a specchio',
+    "☕ Pronto per l'encomio... o almeno per un caffè",
+    '🛡️ Anzianità fa grado, ma il turno N non perdona',
+    '🎖️ Brillantezza certificata: ottima per il verbale',
+    "🪖 Il grado è lucido, la pazienza un po' meno"
+  ];
+  toast(frasi[Math.floor(Math.random() * frasi.length)], 'ok');
+}
+
+var _festBound = false;
+function _festBindTaps(){
+  if (_festBound) return;
+  _festBound = true;
+  var card = document.getElementById('hero-card');
+  if (card && card.addEventListener) {
+    card.addEventListener('click', function(e){
+      var t = e.target;
+      if (t && t.closest && t.closest('button,a,input,select,textarea,[onclick]')) return;
+      _festTap('meteo', 5, 2000, _festEggMeteo, card);
+    }, false);
+  }
+  var gb = document.getElementById('hero-grade-badge');
+  if (gb && gb.addEventListener) {
+    gb.addEventListener('click', function(){ _festTap('grado', 7, 3000, _festEggGrado, gb); }, false);
+  }
+  /* Il badge festivo è cliccabile: piccolo toast + haptic (nessun popup) */
+  var fb = document.getElementById('hero-fest-badge');
+  if (fb && fb.addEventListener) {
+    fb.addEventListener('click', function(e){
+      if (e && e.stopPropagation) e.stopPropagation();
+      var txt = fb.textContent || 'Buon servizio!';
+      try { haptic('success'); } catch (err) {}
+      toast(txt, 'ok');
+    }, false);
+  }
+}
+
+/* ── §61.4 · Toggle utente in Impostazioni ─────────────────────────── */
+function setEffettiFestivi(on){
+  var CF = window.ctFestivita;
+  if (!CF) return;
+  CF.setEnabled(!!on);
+  try { haptic('light'); } catch (e) {}
+  toast(on ? '✨ Effetti festivi attivati' : '⏸ Effetti festivi disattivati', 'ok');
+}
+function setEffettiFestiviUI(on){
+  var el = document.getElementById('tog-festivi');
+  if (el) el.checked = !!on;
+}
+window.setEffettiFestivi   = setEffettiFestivi;
+window.setEffettiFestiviUI = setEffettiFestiviUI;
+window._festAggiornaHero   = _festAggiornaHero;
+window._festEggMeteo       = _festEggMeteo;
+window._festEggGrado       = _festEggGrado;
+
+(function _festBoot(){
+  function start(){
+    try { _festBindTaps(); } catch (e) {}
+    try { if (window.ctFestivita) window.ctFestivita.apply(); } catch (e) {}
+    try { setEffettiFestiviUI(window.ctFestivita ? window.ctFestivita.isEnabled() : true); } catch (e) {}
+    try { _festNewYear(); } catch (e) {}
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+  else setTimeout(start, 60);
+})();
 
 // -- fine app.js --

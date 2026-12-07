@@ -4,14 +4,14 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no,viewport-fit=cover,interactive-widget=resizes-content">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>C-TURNI v5.14.0</title>
+<title>C-TURNI v5.16.0</title>
 <link rel="manifest" href="manifest.json">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="C-Turni">
 <meta name="theme-color" content="#0d1b2a" id="theme-color-meta">
 <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%230d1b2a'/%3E%3Cpolygon points='50,12 56,32 76,32 60,44 66,64 50,52 34,64 40,44 24,32 44,32' fill='%23c8a84b'/%3E%3Ctext x='50' y='88' text-anchor='middle' font-size='28' font-weight='900' font-family='Arial,sans-serif' fill='%23ffffff' letter-spacing='2'%3ECT%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=5.14.0">
+<link rel="stylesheet" href="style.css?v=5.16.0">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 </head>
 <body>
@@ -588,6 +588,13 @@
               <span>💨<span id="hero-meteo-vento">—</span>km/h</span>
             </div>
           </div>
+        </div>
+
+        <!-- §61 · Badge festivo + countdown Capodanno (pillole discrete) -->
+        <div class="hero-fest-row" id="hero-fest-row">
+          <button type="button" id="hero-fest-badge" class="hero-fest-badge"
+            style="display:none" aria-live="polite"></button>
+          <div id="hero-countdown" class="hero-countdown" style="display:none" aria-live="polite"></div>
         </div>
       </div>
 
@@ -1215,6 +1222,20 @@
                 </label>
               </div>
             </div>
+
+            <!-- §61 · Effetti Festivi (neve, coriandoli, badge e skin del Runner) -->
+            <div style="border-top:1px solid var(--border);padding:14px 0 4px;margin-top:12px">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:12px">
+                <div>
+                  <div style="font-size:13px;font-weight:700;color:var(--txt)">✨ Effetti Festivi</div>
+                  <div style="font-size:11px;color:var(--txt2);margin-top:2px">Neve, coriandoli, badge dei giorni festivi e skin del Runner</div>
+                </div>
+                <label class="m3-switch">
+                  <input type="checkbox" id="tog-festivi" checked onchange="setEffettiFestivi(this.checked)">
+                  <span class="m3-switch-track"></span>
+                </label>
+              </div>
+            </div>
           </div>
 
           <!-- Comportamento tema spostato dentro il menu "Tema interfaccia" -->
@@ -1276,14 +1297,11 @@
             </label>
           </div>
 
-          <!-- Toggle Notifiche Turni -->
-          <div class="m3-row">
+          <!-- §63 · Notifiche — schermata dedicata (Turni + Avanzate) -->
+          <div class="m3-row tap" onclick="apriSubpagNotifiche()">
             <div class="m3-row-ico" style="background:rgba(0,200,83,.12)">🔔</div>
-            <div class="m3-row-body"><div class="m3-row-title">Notifiche Turni</div><div class="m3-row-sub" id="notif-status-txt">Tocca per abilitare</div></div>
-            <label class="m3-switch">
-              <input type="checkbox" id="tog-notif-master" onchange="toggleNotifMaster()">
-              <span class="m3-switch-track"></span>
-            </label>
+            <div class="m3-row-body"><div class="m3-row-title">Notifiche</div><div class="m3-row-sub" id="notif-status-txt">Turni, avanzate, promemoria e prova</div></div>
+            <div class="m3-row-right">›</div>
           </div>
 
           <!-- Widget Dashboard (espandibile) -->
@@ -1304,44 +1322,7 @@
             </div>
           </div>
 
-          <!-- Notifiche avanzate (espandibile) -->
-          <div class="m3-row tap" onclick="toggleImpSec('sec-notif','arr-ntf')">
-            <div class="m3-row-ico" style="background:rgba(255,109,0,.12)">⏰</div>
-            <div class="m3-row-body"><div class="m3-row-title">Notifiche avanzate</div><div class="m3-row-sub">Pre-turno, mattina, to-do, agenda</div></div>
-            <div class="m3-row-right" id="arr-ntf">›</div>
-          </div>
-          <div id="sec-notif" class="imp-sub">
-            <div style="padding:14px;border-top:1px solid var(--border)">
-              <div class="m3-row" style="padding:0 0 10px;border-bottom:1px solid var(--border);margin-bottom:10px">
-                <div class="m3-row-ico" style="background:rgba(255,109,0,.12)">☀</div>
-                <div class="m3-row-body"><div class="m3-row-title">Turno del giorno</div><div class="m3-row-sub">Ogni mattina alle 06:00</div></div>
-                <label class="m3-switch"><input type="checkbox" id="tog-notif-mattina" onchange="toggleNotifPref('mattina',this)"><span class="m3-switch-track"></span></label>
-              </div>
-              <div class="m3-row" style="padding:0 0 10px;border-bottom:1px solid var(--border);margin-bottom:10px">
-                <div class="m3-row-ico" style="background:rgba(41,121,255,.12)">📅</div>
-                <div class="m3-row-body"><div class="m3-row-title">Notifiche To-Do</div></div>
-                <label class="m3-switch"><input type="checkbox" id="tog-notif-todo" onchange="toggleNotifPref('todo',this)"><span class="m3-switch-track"></span></label>
-              </div>
-              <div class="m3-row" style="padding:0">
-                <div class="m3-row-ico" style="background:rgba(0,188,212,.12)">📋</div>
-                <div class="m3-row-body"><div class="m3-row-title">Notifiche Agenda</div></div>
-                <label class="m3-switch"><input type="checkbox" id="tog-notif-agenda" onchange="toggleNotifPref('agenda',this)"><span class="m3-switch-track"></span></label>
-              </div>
-              <!-- Anticipo notifica pre-turno -->
-              <div style="border-top:1px solid var(--border);padding:14px 0 4px">
-                <div style="font-size:12px;font-weight:700;color:var(--txt);margin-bottom:10px">⏰ Anticipo notifica pre-turno</div>
-                <div style="display:flex;gap:8px;flex-wrap:wrap">
-                  <button class="btn btn-g btn-sm notif-pre-btn" data-min="60"   onclick="setNotifPre(60)"   id="npb-60">1h prima</button>
-                  <button class="btn btn-g btn-sm notif-pre-btn" data-min="360"  onclick="setNotifPre(360)"  id="npb-360">6h prima</button>
-                  <button class="btn btn-g btn-sm notif-pre-btn" data-min="720"  onclick="setNotifPre(720)"  id="npb-720">12h prima</button>
-                  <button class="btn btn-g btn-sm notif-pre-btn" data-min="1440" onclick="setNotifPre(1440)" id="npb-1440">24h prima</button>
-                </div>
-                <div id="sub-preturno" style="font-size:11px;color:var(--txt2);margin-top:8px"></div>
-              </div>
-            </div>
-          </div>
-
-        </div><!-- /isola dashboard notifiche -->
+          </div><!-- /isola dashboard notifiche -->
 
         <!-- ═══ ISOLA 4: DATI E ORARI ═══ -->
         <div class="m3-list-group-title">📅 Dati e Orari</div>
@@ -1444,7 +1425,7 @@
           </div>
           <div class="m3-row tap" onclick="apriWhatsNew()">
             <div class="m3-row-ico" style="background:rgba(41,121,255,.12)">🛠</div>
-            <div class="m3-row-body"><div class="m3-row-title">Versione</div><div class="m3-row-sub" id="imp-ver-sub">C-TURNI v5.14.0 — Emanuele Di Leo</div></div>
+            <div class="m3-row-body"><div class="m3-row-title">Versione</div><div class="m3-row-sub" id="imp-ver-sub">C-TURNI v5.16.0 — Emanuele Di Leo</div></div>
             <div class="m3-row-right">›</div>
           </div>
           <div class="m3-row tap" onclick="_nfControllaAggiornamenti()" style="border-top:1px solid var(--border)">
@@ -2414,6 +2395,109 @@ Seleziona i fogli Excel che vuoi importare. I fogli non selezionati verranno ign
         </div>
       </div>
 
+      <!-- §63 · SCHERMATA DEDICATA — Notifiche (figlia di .cont)
+           Raggruppa Notifiche Turni + Notifiche Avanzate in un unico punto.
+           Gli ID dei controlli sono gli stessi di prima (nessun duplicato). -->
+      <div id="subpag-notifiche" class="pag">
+        <div class="imp-subpage-bar">
+          <button type="button" class="imp-back" onclick="chiudiSubpagImp()">‹ Impostazioni</button>
+          <div class="imp-subpage-title">🔔 Notifiche</div>
+        </div>
+        <div id="subpag-notifiche-body">
+
+          <!-- ═══ GRUPPO 1 · NOTIFICHE TURNI ═══ -->
+          <div class="m3-list-group-title">🔔 Notifiche Turni</div>
+          <div class="m3-list-group">
+
+            <div class="m3-row">
+              <div class="m3-row-ico" style="background:rgba(0,200,83,.12)">🔔</div>
+              <div class="m3-row-body"><div class="m3-row-title">Notifiche Turni</div><div class="m3-row-sub" id="notif-status-sub">Tocca per abilitare</div></div>
+              <label class="m3-switch">
+                <input type="checkbox" id="tog-notif-master" onchange="toggleNotifMaster()">
+                <span class="m3-switch-track"></span>
+              </label>
+            </div>
+
+            <div style="border-top:1px solid var(--border);padding:14px">
+              <div style="font-size:12px;font-weight:700;color:var(--txt);margin-bottom:10px">⏰ Anticipo notifica pre-turno</div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <button class="btn btn-g btn-sm notif-pre-btn" data-min="60"   onclick="setNotifPre(60)"   id="npb-60">1h prima</button>
+                <button class="btn btn-g btn-sm notif-pre-btn" data-min="360"  onclick="setNotifPre(360)"  id="npb-360">6h prima</button>
+                <button class="btn btn-g btn-sm notif-pre-btn" data-min="720"  onclick="setNotifPre(720)"  id="npb-720">12h prima</button>
+                <button class="btn btn-g btn-sm notif-pre-btn" data-min="1440" onclick="setNotifPre(1440)" id="npb-1440">24h prima</button>
+              </div>
+              <div id="sub-preturno" style="font-size:11px;color:var(--txt2);margin-top:8px"></div>
+            </div>
+
+            <div class="m3-row" style="border-top:1px solid var(--border)">
+              <div class="m3-row-ico" style="background:rgba(212,175,55,.14)">🎭</div>
+              <div class="m3-row-body"><div class="m3-row-title">Notifiche divertenti</div><div class="m3-row-sub">Frasi ironiche a rotazione per turni, riposi, ferie e agenda</div></div>
+              <label class="m3-switch">
+                <input type="checkbox" id="tog-notif-fun" onchange="toggleNotifFun(this.checked)">
+                <span class="m3-switch-track"></span>
+              </label>
+            </div>
+
+            <div class="m3-row" style="border-top:1px solid var(--border)">
+              <div class="m3-row-ico" style="background:rgba(0,188,212,.12)">🛋️</div>
+              <div class="m3-row-body"><div class="m3-row-title">Avvisi Riposi &amp; Ferie</div><div class="m3-row-sub">Promemoria per giorni di riposo, ferie e licenze</div></div>
+              <label class="m3-switch">
+                <input type="checkbox" id="tog-notif-festivi" onchange="toggleNotifPref('festivi',this)">
+                <span class="m3-switch-track"></span>
+              </label>
+            </div>
+
+            <div class="m3-row" style="border-top:1px solid var(--border);flex-wrap:wrap;padding:14px">
+              <button type="button" class="btn btn-p btn-sm notif-test-btn" style="width:100%"
+                onclick="_nfProvaNotifica()">🔔 Prova notifica</button>
+              <div class="m3-row-sub" style="margin-top:7px">Anteprima immediata con lo stile attivo (standard o divertente).</div>
+            </div>
+
+          </div>
+
+          <!-- ═══ GRUPPO 2 · NOTIFICHE AVANZATE ═══ -->
+          <div class="m3-list-group-title">⚙️ Notifiche Avanzate</div>
+          <div class="m3-list-group">
+
+            <div class="m3-row">
+              <div class="m3-row-ico" style="background:rgba(255,109,0,.12)">☀</div>
+              <div class="m3-row-body"><div class="m3-row-title">Turno del giorno</div><div class="m3-row-sub">Ogni mattina alle 06:00</div></div>
+              <label class="m3-switch"><input type="checkbox" id="tog-notif-mattina" onchange="toggleNotifPref('mattina',this)"><span class="m3-switch-track"></span></label>
+            </div>
+
+            <div class="m3-row" style="border-top:1px solid var(--border)">
+              <div class="m3-row-ico" style="background:rgba(200,169,110,.14)">📣</div>
+              <div class="m3-row-body"><div class="m3-row-title">Avvisi del Comandante</div><div class="m3-row-sub">Notifiche per i nuovi avvisi in bacheca</div></div>
+              <label class="m3-switch"><input type="checkbox" id="tog-notif-bacheca" onchange="toggleNotifPref('bacheca',this)"><span class="m3-switch-track"></span></label>
+            </div>
+
+            <div class="m3-row" style="border-top:1px solid var(--border)">
+              <div class="m3-row-ico" style="background:rgba(41,121,255,.12)">📅</div>
+              <div class="m3-row-body"><div class="m3-row-title">Agenda</div><div class="m3-row-sub">Promemoria appuntamenti</div></div>
+              <label class="m3-switch"><input type="checkbox" id="tog-notif-agenda" onchange="toggleNotifPref('agenda',this)"><span class="m3-switch-track"></span></label>
+            </div>
+
+            <div class="m3-row" style="border-top:1px solid var(--border)">
+              <div class="m3-row-ico" style="background:rgba(0,188,212,.12)">📋</div>
+              <div class="m3-row-body"><div class="m3-row-title">Compiti (To-Do)</div><div class="m3-row-sub">Promemoria scadenze dei compiti</div></div>
+              <label class="m3-switch"><input type="checkbox" id="tog-notif-todo" onchange="toggleNotifPref('todo',this)"><span class="m3-switch-track"></span></label>
+            </div>
+
+            <div class="m3-row" style="border-top:1px solid var(--border);flex-wrap:wrap;padding:14px">
+              <div class="m3-row-ico" style="background:rgba(100,100,255,.12)">📡</div>
+              <div class="m3-row-body" style="flex:1;min-width:150px">
+                <div class="m3-row-title">Token FCM &amp; permessi</div>
+                <div class="m3-row-sub" id="fcm-status-txt">Verifica in corso…</div>
+              </div>
+              <button type="button" class="btn btn-g btn-sm" style="width:auto;font-size:11px;flex-shrink:0"
+                onclick="_nfRigeneraCoda()">🔄 Rigenera coda</button>
+            </div>
+
+          </div>
+
+        </div>
+      </div>
+
     </main>
   </div><!-- /.body -->
   </div><!-- /pg-app -->
@@ -2986,9 +3070,9 @@ function chiudiSheetGiorno() {
 </script>
 <script src="db.js?v=1.0.0"></script>
 <script src="state.js?v=1.0.0"></script>
-<script src="Game/carabiniere-runner.js?v=2.0.0"></script>
-<script src="app.js?v=5.14.0"></script>
-<script type="module" src="firebase-manager.js?v=5.14.0"></script>
+<script src="Game/carabiniere-runner.js?v=2.1.1"></script>
+<script src="app.js?v=5.16.0"></script>
+<script type="module" src="firebase-manager.js?v=5.16.0"></script>
 
 <!-- MODAL CONFIRM CUSTOM -->
 <div id="m-confirm" class="modal" style="z-index:99999">

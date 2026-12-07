@@ -10629,10 +10629,11 @@ html[data-motion="off"] #m-whats-new .wn-cta:active{ transform: none; }
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .imp-subpage-body{ padding-bottom: 8px; }
-/* §50 — le due schermate dedicate sono vere .pag figlie di .cont */
+/* §50 — le schermate dedicate sono vere .pag figlie di .cont */
 #subpag-straord,
 #subpag-ferie,
-#subpag-superadmin{
+#subpag-superadmin,
+#subpag-notifiche{
   background: var(--ios-grouped-bg);
   min-height: 100%;
 }
@@ -10640,7 +10641,8 @@ html[data-motion="off"] #m-whats-new .wn-cta:active{ transform: none; }
    viene superata (id + classe + !important, selettore ad alta specificità) */
 #pg-app .cont > #subpag-straord.on,
 #pg-app .cont > #subpag-ferie.on,
-#pg-app .cont > #subpag-superadmin.on{
+#pg-app .cont > #subpag-superadmin.on,
+#pg-app .cont > #subpag-notifiche.on{
   display: block !important;
   visibility: visible !important;
   opacity: 1 !important;
@@ -10648,7 +10650,8 @@ html[data-motion="off"] #m-whats-new .wn-cta:active{ transform: none; }
 }
 #subpag-straord .imp-subpage-bar,
 #subpag-ferie .imp-subpage-bar,
-#subpag-superadmin .imp-subpage-bar{
+#subpag-superadmin .imp-subpage-bar,
+#subpag-notifiche .imp-subpage-bar{
   background: linear-gradient(to bottom, var(--ios-grouped-bg) 78%, transparent);
 }
 #subpag-straord .rep-straord-mese{ margin-top: 2px; }
@@ -11264,6 +11267,162 @@ html.sa-maint-on body{ overflow: hidden !important; }
   font-size: 11.5px; line-height: 1.55;
   white-space: pre-wrap; word-break: break-word;
   color: var(--txt);
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   §61 · TEMA FESTIVITÀ — badge discreti, countdown, Easter egg, particelle
+   Tutte le animazioni usano SOLO transform/opacity (GPU) e rispettano
+   `prefers-reduced-motion`. Nessun popup bloccante all'avvio.
+   ══════════════════════════════════════════════════════════════════════ */
+.hero-fest-row{
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  margin-top: 10px;
+}
+.hero-fest-badge{
+  display: inline-flex; align-items: center; gap: 5px;
+  max-width: 100%; padding: 5px 10px;
+  border-radius: 999px;
+  border: 0.5px solid var(--glass-border-subtle, var(--ios-sep));
+  background: var(--glass-bg-subtle, rgba(127,127,127,.14));
+  color: var(--txt);
+  font-size: 10.5px; font-weight: 800; line-height: 1.35;
+  text-align: left; white-space: normal;
+  cursor: pointer; appearance: none; -webkit-appearance: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform .16s ease;
+}
+.hero-fest-badge:active{ transform: scale(.97); }
+.hero-countdown{
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 5px 10px; border-radius: 999px;
+  border: 0.5px solid rgba(212,175,55,.42);
+  background: rgba(212,175,55,.14);
+  color: var(--gold);
+  font-size: 10.5px; font-weight: 900; letter-spacing: .3px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Filetto tricolore (25 Aprile · 2 Giugno) sul bordo alto della Hero Card */
+#hero-card.fest-tricolore::before{
+  content: "";
+  position: absolute; left: 0; right: 0; top: 0; height: 2px;
+  border-radius: 26px 26px 0 0;
+  background: linear-gradient(90deg, #009246 0 33.33%, #f1f2f1 33.33% 66.66%, #ce2b37 66.66% 100%);
+  pointer-events: none;
+  z-index: 3;
+}
+/* Accento sobrio blu/cremisi sul grado (5 Giugno · Festa dell'Arma) */
+#hero-card.fest-arma .hero-grade-badge{
+  background: linear-gradient(140deg, rgba(26,42,108,.62), rgba(150,20,40,.62)) !important;
+  border: 1px solid rgba(212,175,55,.58) !important;
+  box-shadow: 0 0 0 1px rgba(255,255,255,.10), 0 6px 18px rgba(0,0,0,.32) !important;
+}
+
+/* §61.5 — San Giovanni Gualberto (12 Luglio): filetto verde foresta */
+#hero-card.fest-foresta::before{
+  content: "";
+  position: absolute; left: 0; right: 0; top: 0; height: 2px;
+  border-radius: 26px 26px 0 0;
+  background: linear-gradient(90deg, rgba(27,94,32,0), #1b5e20 22%, #2e7d32 56%, rgba(46,125,50,0));
+  pointer-events: none;
+  z-index: 3;
+}
+#hero-card.fest-foresta .hero-grade-badge{
+  border: 1px solid rgba(46,125,50,.55) !important;
+  box-shadow: 0 0 0 1px rgba(46,125,50,.18), 0 4px 12px rgba(0,0,0,.22) !important;
+}
+
+/* §61.5 — Festa dell'Albero (21 Novembre): micro-accento verde/autunnale */
+#hero-card.fest-albero::before{
+  content: "";
+  position: absolute; left: 0; right: 0; top: 0; height: 2px;
+  border-radius: 26px 26px 0 0;
+  background: linear-gradient(90deg, rgba(46,125,50,0), #2e7d32 26%, #c98a2b 72%, rgba(201,138,43,0));
+  pointer-events: none;
+  z-index: 3;
+}
+#hero-card.fest-albero .hero-grade-badge{
+  border: 1px solid rgba(201,138,43,.5) !important;
+  box-shadow: 0 0 0 1px rgba(46,125,50,.16), 0 4px 12px rgba(0,0,0,.22) !important;
+}
+
+/* Easter egg: shimmer dorato sul grado (7 tap) */
+.fest-grade-shimmer{
+  position: relative !important;
+  overflow: hidden !important;
+  animation: festGradeGlow 2.2s ease-in-out both;
+}
+.fest-grade-shimmer::after{
+  content: "";
+  position: absolute; inset: -2px;
+  background: linear-gradient(115deg, transparent 34%, rgba(255,215,0,.9) 50%, transparent 66%);
+  transform: translate3d(-130%, 0, 0);
+  animation: festShimmerSweep 1.5s ease-out 1 both;
+  pointer-events: none;
+}
+@keyframes festGradeGlow{
+  0%   { transform: scale(1); }
+  45%  { transform: scale(1.07); }
+  100% { transform: scale(1); }
+}
+@keyframes festShimmerSweep{
+  to { transform: translate3d(130%, 0, 0); }
+}
+
+/* Feedback tap (5 tap sulla Hero Card) */
+.fest-tap-pulse{ animation: festTapPulse .44s ease-out 1; }
+@keyframes festTapPulse{
+  0%   { transform: scale(1); }
+  40%  { transform: scale(.986); }
+  100% { transform: scale(1); }
+}
+
+/* Layer particelle (neve / scintille / coriandoli / sole) */
+.ct-fest-layer{
+  position: fixed; inset: 0;
+  z-index: 99996;
+  pointer-events: none;
+  overflow: hidden;
+}
+.ct-fest-p{
+  position: absolute; top: -6vh; left: 0;
+  opacity: 0;
+  will-change: transform, opacity;
+  animation-name: ctFestFall;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+.ct-fest-snow{ color: #eaf4ff; text-shadow: 0 0 6px rgba(180,220,255,.75); }
+.ct-fest-spark{ color: #ffe680; text-shadow: 0 0 8px rgba(255,214,102,.75); }
+.ct-fest-confetti{ text-shadow: 0 2px 6px rgba(0,0,0,.28); }
+@keyframes ctFestFall{
+  0%   { transform: translate3d(0, 0, 0) rotate(0deg) scale(var(--sc, .9)); opacity: 0; }
+  8%   { opacity: 1; }
+  86%  { opacity: 1; }
+  100% { transform: translate3d(var(--dx, 0px), 112vh, 0) rotate(var(--rot, 360deg)) scale(var(--sc, .9)); opacity: 0; }
+}
+.ct-fest-sun{
+  top: auto; left: auto; right: -12vw; bottom: -14vw;
+  width: 70vw; height: 70vw;
+  border-radius: 50%;
+  opacity: 0;
+  background: radial-gradient(circle, rgba(255,214,102,.55) 0%, rgba(255,170,60,.22) 46%, transparent 72%);
+  animation-name: ctFestSunGlow;
+  animation-timing-function: ease-out;
+  animation-fill-mode: forwards;
+}
+@keyframes ctFestSunGlow{
+  0%   { transform: scale(.4);  opacity: 0; }
+  35%  { opacity: .95; }
+  100% { transform: scale(1.15); opacity: 0; }
+}
+
+/* Accessibilità: nessuna animazione, nessuna particella */
+@media (prefers-reduced-motion: reduce){
+  .ct-fest-p{ animation: none !important; opacity: 0 !important; }
+  .fest-grade-shimmer{ animation: none !important; }
+  .fest-grade-shimmer::after{ animation: none !important; }
+  .fest-tap-pulse{ animation: none !important; }
 }
 
 
