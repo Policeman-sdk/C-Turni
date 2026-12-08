@@ -5,13 +5,13 @@
 importScripts('https://www.gstatic.com/firebasejs/11.8.1/firebase-app-compat.js');
 importScripts('https://www.gstatic.com/firebasejs/11.8.1/firebase-messaging-compat.js');
 
-const CACHE_NAME = 'c-turni-v5.16.0';
+const CACHE_NAME = 'c-turni-v5.17.0';
 const APP_SHELL = [
-  './', './index.html', './style.css?v=5.16.0', './db.js?v=1.0.0',
-  './state.js?v=1.0.0', './app.js?v=5.16.0',
-  './firebase-manager.js?v=5.16.0',
+  './', './index.html', './style.css?v=5.17.0', './db.js?v=1.0.0',
+  './state.js?v=1.0.0', './app.js?v=5.17.0',
+  './firebase-manager.js?v=5.17.0',
   './manifest.json', './icon-192.png', './icon-512.png',
-  './Game/carabiniere-runner.js?v=2.1.1'
+  './Game/carabiniere-runner.js?v=2.1.2'
 ];
 
 // Asset che devono essere sempre presi dalla rete (con fallback cache offline)

@@ -4,14 +4,14 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no,viewport-fit=cover,interactive-widget=resizes-content">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>C-TURNI v5.16.0</title>
+<title>C-TURNI v5.17.0</title>
 <link rel="manifest" href="manifest.json">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="C-Turni">
 <meta name="theme-color" content="#0d1b2a" id="theme-color-meta">
 <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%230d1b2a'/%3E%3Cpolygon points='50,12 56,32 76,32 60,44 66,64 50,52 34,64 40,44 24,32 44,32' fill='%23c8a84b'/%3E%3Ctext x='50' y='88' text-anchor='middle' font-size='28' font-weight='900' font-family='Arial,sans-serif' fill='%23ffffff' letter-spacing='2'%3ECT%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=5.16.0">
+<link rel="stylesheet" href="style.css?v=5.17.0">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 </head>
 <body>
@@ -1235,6 +1235,21 @@
                   <span class="m3-switch-track"></span>
                 </label>
               </div>
+
+              <!-- §64 · Accessorio festivo sulla foto profilo (posizione libera) -->
+              <button type="button" class="fest-acc-btn" onclick="apriEditorAccessorio()">
+                🎯 Regola posizione accessorio foto
+              </button>
+
+              <!-- §64 · Guida Easter Egg (compatta e collassabile) -->
+              <details class="fest-guide">
+                <summary>🎁 Come scoprire gli Easter Egg</summary>
+                <ul>
+                  <li><strong>5 tap rapidi</strong> sulla Hero Card (o sull'icona Meteo) <em>nei giorni di festa</em> → effetto meteo speciale.</li>
+                  <li><strong>7 tap rapidi sul Grado</strong> in Dashboard → sorpresa dedicata.</li>
+                  <li><strong>Accessori festivi sulla foto profilo</strong> (posizione regolabile col pulsante qui sopra) e <strong>skin stagionali</strong> su Carabiniere Runner.</li>
+                </ul>
+              </details>
             </div>
           </div>
 
@@ -1423,9 +1438,15 @@
             <div onclick="guidaApri('reparti')"     class="m3-row tap" style="border-top:1px solid var(--border)"><div class="m3-row-ico" style="background:rgba(0,200,83,.12)">🏛</div><div class="m3-row-body"><div class="m3-row-title">Gestione Reparti</div><div class="m3-row-sub">Strutture e trasferimenti militari</div></div><div class="m3-row-right">›</div></div>
             <div onclick="guidaApri('saldi')"       class="m3-row tap" style="border-top:1px solid var(--border)"><div class="m3-row-ico" style="background:rgba(0,188,212,.12)">💰</div><div class="m3-row-body"><div class="m3-row-title">Saldi &amp; Salvadanaio ore</div><div class="m3-row-sub">Straordinari, ferie e residui</div></div><div class="m3-row-right">›</div></div>
           </div>
+          <!-- §64 · Segnalazioni bug / consigli -->
+          <div class="m3-row tap" onclick="apriSegnalazione()" style="border-top:1px solid var(--border)">
+            <div class="m3-row-ico" style="background:rgba(224,57,62,.12)">🐛</div>
+            <div class="m3-row-body"><div class="m3-row-title">Segnala un bug o invia un consiglio</div><div class="m3-row-sub">Aiutaci a migliorare C-Turni</div></div>
+            <div class="m3-row-right">›</div>
+          </div>
           <div class="m3-row tap" onclick="apriWhatsNew()">
             <div class="m3-row-ico" style="background:rgba(41,121,255,.12)">🛠</div>
-            <div class="m3-row-body"><div class="m3-row-title">Versione</div><div class="m3-row-sub" id="imp-ver-sub">C-TURNI v5.16.0 — Emanuele Di Leo</div></div>
+            <div class="m3-row-body"><div class="m3-row-title">Versione</div><div class="m3-row-sub" id="imp-ver-sub">C-TURNI v5.17.0 — Emanuele Di Leo</div></div>
             <div class="m3-row-right">›</div>
           </div>
           <div class="m3-row tap" onclick="_nfControllaAggiornamenti()" style="border-top:1px solid var(--border)">
@@ -1569,6 +1590,61 @@
       <button class="btn btn-g btn-sm" onclick="closeM('m-ocr')">Chiudi</button>
       <button class="btn btn-p btn-sm" id="ocr-confirm" style="width:auto;display:none"
         onclick="ocrConferma()">✅ Conferma e importa turni</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL POSIZIONE ACCESSORIO FESTIVO (§64) -->
+<div class="modal" id="m-ava-acc">
+  <div class="mbox">
+    <div class="mhan"></div>
+    <div class="mhd">
+      <div class="mtit">🎯 Posiziona accessorio</div>
+      <button class="mcl" onclick="closeM('m-ava-acc')">✕</button>
+    </div>
+    <div class="mbod">
+      <div class="ava-acc-stage">
+        <div class="ava-acc-preview" id="ava-acc-preview"></div>
+      </div>
+      <div class="ios-hint" style="margin-bottom:10px">Trascina l'emoji con il dito oppure usa gli slider.</div>
+      <div class="fg" style="margin-bottom:8px"><label>Orizzontale (X)</label>
+        <input type="range" class="ava-acc-range" id="ava-acc-x" min="-50" max="50" step="1" value="22" oninput="_festAvaEditorInput()"></div>
+      <div class="fg" style="margin-bottom:8px"><label>Verticale (Y)</label>
+        <input type="range" class="ava-acc-range" id="ava-acc-y" min="-50" max="50" step="1" value="-24" oninput="_festAvaEditorInput()"></div>
+      <div class="fg" style="margin-bottom:0"><label>Dimensione</label>
+        <input type="range" class="ava-acc-range" id="ava-acc-s" min="50" max="200" step="5" value="100" oninput="_festAvaEditorInput()"></div>
+    </div>
+    <div class="mfoo">
+      <button class="btn btn-g btn-sm" onclick="_festAvaResetEditor()">↺ Ripristina</button>
+      <button class="btn btn-p btn-sm" style="width:auto" onclick="_festAvaSalva()">💾 Salva posizione</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL SEGNALAZIONE BUG / CONSIGLI (§64) -->
+<div class="modal" id="m-segnala">
+  <div class="mbox">
+    <div class="mhan"></div>
+    <div class="mhd">
+      <div class="mtit">🐛 Segnala un bug o un consiglio</div>
+      <button class="mcl" onclick="closeM('m-segnala')">✕</button>
+    </div>
+    <div class="mbod">
+      <div class="ios-hint" style="margin-bottom:10px">La segnalazione arriva direttamente allo sviluppatore insieme a versione app, profilo e dispositivo.</div>
+      <div class="fg" style="margin-bottom:10px"><label>Tipo</label>
+        <select class="fc" id="seg-tipo">
+          <option value="bug">🐛 Bug / Problema</option>
+          <option value="consiglio">💡 Consiglio / Idea</option>
+          <option value="altro">💬 Altro</option>
+        </select></div>
+      <div class="fg" style="margin-bottom:0"><label>Messaggio *</label>
+        <textarea class="fc" id="seg-msg" rows="4" placeholder="Descrivi cosa è successo (o la tua idea)..."></textarea></div>
+      <div id="seg-err" class="emsg">Scrivi almeno qualche parola</div>
+      <div id="seg-ok" class="smsg">✓ Grazie! Segnalazione inviata allo sviluppatore</div>
+    </div>
+    <div class="mfoo">
+      <button class="btn btn-g btn-sm" onclick="closeM('m-segnala')">Annulla</button>
+      <button class="btn btn-p btn-sm" id="seg-invia" style="width:auto" onclick="inviaSegnalazione()">📨 Invia segnalazione</button>
     </div>
   </div>
 </div>
@@ -3070,9 +3146,9 @@ function chiudiSheetGiorno() {
 </script>
 <script src="db.js?v=1.0.0"></script>
 <script src="state.js?v=1.0.0"></script>
-<script src="Game/carabiniere-runner.js?v=2.1.1"></script>
-<script src="app.js?v=5.16.0"></script>
-<script type="module" src="firebase-manager.js?v=5.16.0"></script>
+<script src="Game/carabiniere-runner.js?v=2.1.2"></script>
+<script src="app.js?v=5.17.0"></script>
+<script type="module" src="firebase-manager.js?v=5.17.0"></script>
 
 <!-- MODAL CONFIRM CUSTOM -->
 <div id="m-confirm" class="modal" style="z-index:99999">

@@ -3,7 +3,7 @@
   "version": "5.0.0-beta",
   "private": true,
   "scripts": {
-    "test": "node scripts/smoke.mjs && node scripts/test-excel-import.mjs && node scripts/test-notif-anticipo.mjs && node scripts/test-ferie-dinamiche.mjs && node scripts/test-straord-calcolo.mjs && node scripts/test-subpag-dom.mjs && node scripts/test-primo-comando.mjs && node scripts/test-superadmin.mjs && node scripts/test-release-5-14.mjs && node scripts/test-release-5-14-logic.mjs && node scripts/test-festivita.mjs && node scripts/test-notifiche.mjs && node scripts/test-superadmin-runtime.mjs && node scripts/test-superadmin-app.mjs",
+    "test": "node scripts/smoke.mjs && node scripts/test-excel-import.mjs && node scripts/test-notif-anticipo.mjs && node scripts/test-ferie-dinamiche.mjs && node scripts/test-straord-calcolo.mjs && node scripts/test-subpag-dom.mjs && node scripts/test-primo-comando.mjs && node scripts/test-superadmin.mjs && node scripts/test-release-5-14.mjs && node scripts/test-release-5-14-logic.mjs && node scripts/test-festivita.mjs && node scripts/test-notifiche.mjs && node scripts/test-release-5-17.mjs && node scripts/test-superadmin-runtime.mjs && node scripts/test-superadmin-app.mjs",
     "prepare:web": "node scripts/prepareWeb.mjs",
     "android:add": "npm run prepare:web && npx cap add android",
     "android:sync": "npm run prepare:web && npx cap sync android",

@@ -2,16 +2,20 @@
 // §41 · VERSIONE APP + CHANGELOG — unico punto da aggiornare a ogni rilascio.
 // Deve restare allineato a: `?v=` in index.html e CACHE_NAME nel SW.
 // ══════════════════════════════════════════════════════════════════════
-var CT_APP_VERSION = '5.16.0';
+var CT_APP_VERSION = '5.17.0';
 var CT_CHANGELOG = {
   version: CT_APP_VERSION,
   date: 'Dicembre 2026',
   title: 'Novità in C-Turni',
   items: [
-    { icon: '🔔', badge: 'Nuovo', title: 'Notifiche riorganizzate',
-      desc: 'In Impostazioni una sola voce apre la nuova schermata iOS 27 con Notifiche Turni e Notifiche Avanzate riunite: anticipo, promemoria, bacheca e stato FCM.' },
-    { icon: '🎭', badge: 'Nuovo', title: 'Notifiche divertenti',
-      desc: 'Frasi ironiche a rotazione per turni, riposi, ferie, studio e agenda, con tasto "Prova notifica" per ascoltarle subito.' }
+    { icon: '🐛', badge: 'Nuovo', title: 'Segnala bug e consigli',
+      desc: 'Da Impostazioni → Info puoi inviare una segnalazione (bug, idea o altro) direttamente allo sviluppatore, con versione app e dispositivo.' },
+    { icon: '🎯', badge: 'Nuovo', title: 'Accessori festivi sulla foto profilo',
+      desc: 'Durante le feste un tocco di stile sulla tua foto: accessorio emoji spostabile col dito (Impostazioni → Effetti Festivi) e skin stagionali su Carabiniere Runner.' },
+    { icon: '🎁', badge: 'Easter Egg', title: 'Sorprese nascoste',
+      desc: 'Prova 5 tap rapidi sulla Hero Card nei giorni di festa e 7 tap rapidi sul tuo Grado in Dashboard: effetti e frasi tutte da scoprire.' },
+    { icon: '🎭', badge: 'Fix', title: 'Notifiche divertenti istantanee',
+      desc: 'Appena attivi le notifiche divertenti la coda viene riscritta subito con lo stile scelto, senza aspettare il prossimo avvio.' }
   ]
 };
 
@@ -6156,16 +6160,36 @@ function apriSubpagNotifiche(){
 }
 window.apriSubpagNotifiche = apriSubpagNotifiche;
 
-/* Toggle 🎭 Notifiche divertenti: salva, sincronizza e RIGENERA la coda */
+/* Toggle 🎭 Notifiche divertenti: salva, sincronizza e RISCIVE subito la coda */
 function toggleNotifFun(on){
   try { localStorage.setItem('ct_notif_fun', on ? '1' : '0'); } catch(e){}
   var el = document.getElementById('tog-notif-fun');
   if(el) el.checked = !!on;
   try { _syncNotifPrefs(); } catch(e){}
   try { aggNotifStatus(); } catch(e){}
-  try { if(typeof _nfNotifQueueRebuild === 'function') _nfNotifQueueRebuild(true); } catch(e){}
-  try { haptic('success'); } catch(e){}
-  toast(on ? '🎭 Notifiche divertenti attive' : '🔔 Notifiche standard ripristinate', 'ok');
+  var finish = function(){
+    try { haptic('success'); } catch(e){}
+    toast(on ? '🎭 Coda notifiche aggiornata con stile divertente!'
+             : '🔔 Coda notifiche aggiornata con stile standard!', 'ok');
+  };
+  /* 1 · svuota la coda futura + pulisce i tag dei turni futuri dal registro */
+  try { if(typeof _nfNotifPurgeTurniFuturi === 'function') _nfNotifPurgeTurniFuturi(); } catch(e){}
+  /* 2 · rigenera i prossimi 7 giorni con lo stile nuovo */
+  try {
+    if(typeof _nfIdbClear === 'function'){
+      _nfIdbClear('queue').then(function(){
+        try {
+          if(typeof _nfNotifQueueRebuild === 'function') _nfNotifQueueRebuild(true).then(finish).catch(finish);
+          else finish();
+        } catch(e){ finish(); }
+      }).catch(function(){ finish(); });
+      return;
+    }
+  } catch(e){}
+  try {
+    if(typeof _nfNotifQueueRebuild === 'function') _nfNotifQueueRebuild(true).then(finish).catch(finish);
+    else finish();
+  } catch(e){ finish(); }
 }
 window.toggleNotifFun = toggleNotifFun;
 
@@ -6220,6 +6244,105 @@ function _nfRigeneraCoda(){
   done(0);
 }
 window._nfRigeneraCoda = _nfRigeneraCoda;
+
+/* ── §64.2 · Riprogrammazione totale (da Telecomando Superadmin) ───── */
+function _nfForzaResyncCompleto(){
+  try { if(typeof _nfNotifPurgeTurniFuturi === 'function') _nfNotifPurgeTurniFuturi(); } catch(e){}
+  try { if(typeof _nfIdbClear === 'function') _nfIdbClear('queue'); } catch(e){}
+  try { if(typeof _nfNotifQueueRebuild === 'function') _nfNotifQueueRebuild(true); } catch(e){}
+  try { if(typeof scheduleAllTodoNotif === 'function') scheduleAllTodoNotif(); } catch(e){}
+  try {
+    (lsG('ct_ag', []) || []).forEach(function(a){
+      if(a && a.notif > 0 && typeof schedulaNotifAgenda === 'function') schedulaNotifAgenda(a);
+    });
+  } catch(e){}
+  try {
+    if(typeof schedulaPreTurniFirebase === 'function'){
+      lsS('ct_push_scheduled', []);
+      setTimeout(schedulaPreTurniFirebase, 250);
+    }
+  } catch(e){}
+}
+window._nfForzaResyncCompleto = _nfForzaResyncCompleto;
+
+/* Legge `forceNotifResyncTs` da config/app e, se più recente, ripianifica */
+function _nfRemoteResync(cfg){
+  var ts = Number(cfg && cfg.forceNotifResyncTs || 0);
+  if(!ts) return;
+  var last = 0;
+  try { last = Number(localStorage.getItem('ct_last_notif_resync') || 0); } catch(e){}
+  if(ts <= last) return;
+  try { localStorage.setItem('ct_last_notif_resync', String(ts)); } catch(e){}
+  try { _nfForzaResyncCompleto(); } catch(e){}
+  try { toast('🔄 Notifiche riprogrammate dal comando', 'ok'); } catch(e){}
+}
+window._nfRemoteResync = _nfRemoteResync;
+
+/* ══════════════════════════════════════════════════════════════════════
+   §64.3 · SEGNALAZIONI BUG / CONSIGLI → collezione `segnalazioni`
+   L'utente scrive; il Superadmin le legge dalla Console (regole: read/update
+   solo Superadmin, create per qualsiasi utente autenticato).
+   ══════════════════════════════════════════════════════════════════════ */
+function apriSegnalazione(){
+  var sel = document.getElementById('seg-tipo');
+  if(sel) sel.value = 'bug';
+  var ta = document.getElementById('seg-msg');
+  if(ta) ta.value = '';
+  var err = document.getElementById('seg-err'); if(err) err.classList.remove('on');
+  var ok = document.getElementById('seg-ok'); if(ok) ok.classList.remove('on');
+  openM('m-segnala');
+}
+function inviaSegnalazione(){
+  var tipo = String((document.getElementById('seg-tipo') || {}).value || 'bug');
+  var msg = String((document.getElementById('seg-msg') || {}).value || '').trim();
+  var err = document.getElementById('seg-err'), ok = document.getElementById('seg-ok');
+  var btn = document.getElementById('seg-invia');
+  if(err) err.classList.remove('on');
+  if(ok) ok.classList.remove('on');
+  if(msg.length < 3){
+    if(err){ err.textContent = 'Scrivi almeno qualche parola'; err.classList.add('on'); }
+    return;
+  }
+  var me = lsG('ct_me', null) || {};
+  var sess = lsG('ct_session', null) || {};
+  var payload = {
+    tipo: tipo,
+    messaggio: msg,
+    stato: 'aperta',
+    uid: sess.userId || me.uid || '',
+    nome: (String(me.cognome || '') + ' ' + String(me.nome || '')).trim(),
+    grado: String(me.grado || ''),
+    reparto: String(me.reparto || sess.reparto || ''),
+    versioneApp: (typeof CT_APP_VERSION !== 'undefined') ? CT_APP_VERSION : '',
+    userAgent: String(navigator.userAgent || '').slice(0, 240),
+    ts: new Date().toISOString(),
+    createdAt: Date.now()
+  };
+  if(btn){ btn.disabled = true; btn.textContent = '⏳ Invio…'; }
+  var done = function(isOk, m){
+    if(btn){ btn.disabled = false; btn.textContent = '📨 Invia segnalazione'; }
+    if(isOk){
+      if(ok){ ok.textContent = '✓ Grazie! Segnalazione inviata allo sviluppatore'; ok.classList.add('on'); }
+      try { haptic('success'); } catch(e){}
+      toast('Grazie! Segnalazione inviata allo sviluppatore', 'ok');
+      setTimeout(function(){ try { closeM('m-segnala'); } catch(e){} }, 1900);
+    } else {
+      if(err){ err.textContent = m || 'Invio non riuscito, riprova.'; err.classList.add('on'); }
+      toast(m || 'Invio non riuscito', 'err');
+    }
+  };
+  try {
+    if(!window._fbSetDoc || !window._fbDoc || !window._fbDb) throw new Error('Firebase non disponibile');
+    var id = 'seg_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    window._fbSetDoc(window._fbDoc(window._fbDb, 'segnalazioni', id), payload)
+      .then(function(){ done(true); })
+      .catch(function(e){ done(false, 'Invio non riuscito: ' + (e && e.message ? e.message : e)); });
+  } catch(e){
+    done(false, 'Servizio non disponibile: ' + (e && e.message ? e.message : e));
+  }
+}
+window.apriSegnalazione = apriSegnalazione;
+window.inviaSegnalazione = inviaSegnalazione;
 
 // ---- FESTIVIT ----
 // (isFestivo e checkFestivoTurno definiti sopra con logica completa)
@@ -12137,7 +12260,7 @@ function _subpagSposta(){}
 var CT_SUPERADMIN_UID = '37YGzwsnLMRbsNEhi5sgzVP5Ixx1';
 /* Suffisso di release "silenziosa": allineato ai `?v=` di index.html e al
    CACHE_NAME del service worker. NON tocca CT_APP_VERSION / CT_CHANGELOG. */
-var CT_ASSET_TAG = '5.16.0';
+var CT_ASSET_TAG = '5.17.0';
 
 function _saUid(){
   try {
@@ -12382,6 +12505,8 @@ function _saBoot(){
       try { _saBanner(cfg); } catch(e){}
       try { _saManutenzione(cfg); } catch(e){}
       try { _saForceReload(cfg); } catch(e){}
+      /* §64 — riprogrammazione forzata delle notifiche (Telecomando) */
+      try { if(typeof _nfRemoteResync === 'function') _nfRemoteResync(cfg); } catch(e){}
     });
   } catch(e){}
 }
@@ -16823,7 +16948,7 @@ window.addEventListener('DOMContentLoaded', function() {
     //    per ultimo: a parità di livello vince nell'ordine di paint sui fratelli.
     var ids = ['m-datepicker', 'm-pers-picker', 'm-grado-picker', 'm-tema', 'm-fogli', 'm-avatar-editor', 'm-giorno', 'm-turno', 'm-todo', 'm-agenda', 'm-turni-custom', 'm-chiusura-straord', 'm-profilo', 'notif-drawer', 'notif-overlay',
                'm-mod-turno', 'm-scadenza', 'm-alert', 'm-bacheca', 'm-cambio-turno', 'm-persona', 'm-guida', 'm-time-picker',
-               'm-reset', 'm-wa-share', 'm-ocr'];
+               'm-reset', 'm-wa-share', 'm-ocr', 'm-ava-acc', 'm-segnala'];
     ids.forEach(function(id) {
         var el = document.getElementById(id);
         if (el) {
@@ -19517,6 +19642,7 @@ window.ctFestivita = (function () {
       if (prev === 'ferragosto') return { theme: 'ferragosto', event: 'ferragosto', name: 'Ferragosto' };
       if (prev === 'san_giovanni_gualberto') return { theme: 'san_giovanni_gualberto', event: 'san_giovanni_gualberto', name: 'San Giovanni Gualberto', accent: 'foresta' };
       if (prev === 'festa_albero') return { theme: 'festa_albero', event: 'festa_albero', name: "Festa dell'Albero", accent: 'albero' };
+      if (prev === 'liberazione') return { theme: '', event: 'liberazione', name: 'Liberazione', accent: 'tricolore' };
       if (prev === 'halloween')  return { theme: 'halloween',  event: 'halloween', name: 'Halloween' };
     }
     /* Natale: 8 dicembre – 6 gennaio (con sotto-eventi) */
@@ -19689,10 +19815,22 @@ function _festClearEffects() {
   }
   var gb = document.getElementById('hero-grade-badge');
   if (gb) gb.classList.remove('fest-grade-shimmer');
+  var acc = document.getElementById('hero-ava-acc');
+  if (acc && acc.parentNode) acc.parentNode.removeChild(acc);
 }
 
-/* kinds: snow (20) | spark (16) | confetti (20) | sun (glow) */
-function _festBurst(kind, durMs) {
+/* kinds: snow | spark | confetti | sun | bats | leaves
+   §64 — conteggi contenuti (max 18) e durata 2–3.6s, solo transform/opacity */
+var _FEST_GLYPHS = {
+  snow:     ['❄', '❅', '❆'],
+  spark:    ['✨', '⭐', '🌟'],
+  confetti: ['🎊', '🎉', '✦'],
+  bats:     ['🦇', '🎃', '👻'],
+  leaves:   ['🍃', '🍂', '🌿']
+};
+var _FEST_COUNT = { snow: 18, spark: 12, confetti: 16, bats: 7, leaves: 10 };
+
+function _festBurst(kind, durMs, n) {
   if (_festReduced) return;
   if (window.ctFestivita && !window.ctFestivita.isEnabled()) return;
   var layer = _festLayer();
@@ -19701,36 +19839,36 @@ function _festBurst(kind, durMs) {
   for (var oi = old.length - 1; oi >= 0; oi--) {
     if (old[oi].parentNode) old[oi].parentNode.removeChild(old[oi]);
   }
-  var dur = Math.max(2000, Math.min(4200, Number(durMs) || 3500));
+  var dur = Math.max(2000, Math.min(3600, Number(durMs) || 3200));
 
   if (kind === 'sun') {
     var sun = document.createElement('div');
     sun.className = 'ct-fest-p ct-fest-sun';
-    sun.style.animationDuration = (dur + 600) + 'ms';
+    sun.style.animationDuration = (dur + 400) + 'ms';
     layer.appendChild(sun);
-    setTimeout(function () { if (sun.parentNode) sun.parentNode.removeChild(sun); }, dur + 900);
+    setTimeout(function () { if (sun.parentNode) sun.parentNode.removeChild(sun); }, dur + 700);
     return;
   }
 
-  var n = kind === 'spark' ? 16 : 20;
-  var glyphs = kind === 'snow' ? ['❄', '❅', '❆'] : (kind === 'spark' ? ['✨', '⭐', '🌟'] : ['🎊', '🎉', '✦']);
-  for (var i = 0; i < n; i++) {
+  var glyphs = _FEST_GLYPHS[kind] || _FEST_GLYPHS.spark;
+  var count = Math.max(1, Math.min(18, Number(n) || _FEST_COUNT[kind] || 12));
+  for (var i = 0; i < count; i++) {
     var p = document.createElement('span');
     p.className = 'ct-fest-p ct-fest-' + kind;
     var left = Math.round(Math.random() * 96);
     var dx = Math.round((Math.random() - 0.5) * 90);
     var rot = Math.round((Math.random() - 0.5) * 720);
     var scale = (kind === 'confetti' ? 0.9 : 0.8) + Math.random() * 0.7;
-    var delay = Math.round(Math.random() * 400);
-    var size = (kind === 'snow' ? 11 : 13) + Math.round(Math.random() * 7);
+    var delay = Math.round(Math.random() * 350);
+    var size = (kind === 'snow' ? 11 : 13) + Math.round(Math.random() * 6);
     p.textContent = glyphs[i % glyphs.length];
     p.style.cssText = 'left:' + left + 'vw;font-size:' + size + 'px;'
       + '--dx:' + dx + 'px;--rot:' + rot + 'deg;--sc:' + scale.toFixed(2) + ';'
-      + 'animation-duration:' + (dur + Math.round(Math.random() * 500)) + 'ms;'
+      + 'animation-duration:' + (dur + Math.round(Math.random() * 400)) + 'ms;'
       + 'animation-delay:' + delay + 'ms;';
     layer.appendChild(p);
     (function (node) {
-      setTimeout(function () { if (node.parentNode) node.parentNode.removeChild(node); }, dur + 900);
+      setTimeout(function () { if (node.parentNode) node.parentNode.removeChild(node); }, dur + 800);
     })(p);
   }
 }
@@ -19774,6 +19912,8 @@ function _festAggiornaHero(turno){
     }
   }
   if (b && b.accent && card.classList) card.classList.add('fest-' + b.accent);
+  try { _festBindTaps(); } catch(e){}
+  try { _festAvaApply(); } catch(e){}
   _festCountdown();
 }
 
@@ -19850,84 +19990,270 @@ function _festTap(key, max, ms, fn, tapEl){
   try { fn(); } catch (e) { console.warn('[fest]', e); }
 }
 
+/* §64 — toast ironico per ciascuna ricorrenza */
+function _festEggToast(st){
+  var e = (st && st.event) || '';
+  var th = (st && st.theme) || '';
+  if(th === 'natale') return '❄️ Allerta meteo in Caserma: catene a bordo consigliate';
+  if(th === 'ferragosto') return '☀️ Allerta caldo in Caserma: aria condizionata al massimo';
+  if(th === 'halloween') return '🎃 Allerta Halloween: strani rumori dal piano di sopra...';
+  if(th === 'pasqua') return '🐣 Pioggia di sorprese pasquali in caserma';
+  if(th === 'arma') return "🔥 Oggi è la Festa dell'Arma: lustrino d'ordinanza sul grado";
+  if(th === 'san_giovanni_gualberto') return '🌲 Aria di bosco in caserma: resina sulle mostrine';
+  if(th === 'festa_albero') return '🍃 Foglie in caserma: qualcuno ha potato il pino del cortile';
+  if(e === 'capodanno') return '🥂 Spumante in thermos: brindisi autorizzato';
+  if(e === 'liberazione' || e === 'repubblica') return '🇮🇹 Tricolore in caserma: onore al servizio';
+  if(e === 'lavoratori') return '🛠️ Turno dei lavoratori: la tuta è già stirata';
+  if(e === 'epifania') return '🧦 La Befana è passata anche dal corpo di guardia';
+  if(e === 'immacolata') return '🎄 Albero in caserma: attenzione ai fili';
+  if(e === 'ognissanti') return '🍂 Autunno in caserma: profumo di castagne';
+  return '🎉 Giorno di festa in caserma (il turno resta)';
+}
+
 function _festEggMeteo(){
   var CF = window.ctFestivita;
-  if (CF && !CF.isEnabled()) return;
-  var now = new Date();
-  var m = now.getMonth() + 1, d = now.getDate();
-  var inverno = (m === 12 && d >= 8) || (m === 1 && d <= 6);
-  var estate  = (m === 7 || m === 8);
-  var st = CF ? CF.getActive() : {};
-  if (inverno || (st && st.theme === 'natale')) {
-    _festBurst('snow', 4000);
-    try { haptic('light'); } catch (e) {}
-    toast('❄️ Allerta meteo in Caserma: catene a bordo consigliate', 'ok');
+  var st = CF ? CF.getActive() : { theme: '', event: '' };
+  if(CF && !CF.isEnabled()){
+    try { haptic('light'); } catch(e){}
+    toast('✨ Effetti festivi disattivati (Impostazioni → Effetti Festivi)', 'ok');
     return;
   }
-  if (estate) {
-    _festBurst('sun', 3200);
-    try { haptic('success'); } catch (e) {}
-    toast('☀️ Allerta caldo in Caserma: aria condizionata al massimo', 'ok');
+  /* NEI GIORNI NORMALI: nessuna animazione, solo un toast discreto */
+  if(!st || !st.event){
+    try { haptic('light'); } catch(e){}
+    var frasi = [
+      '🌤️ Meteo del turno: nuvoloso con schiarite sindacali',
+      '🌧️ Pioggia di straordinari in arrivo: ombrello consigliato',
+      '⛅ Cielo variabile, come i turni del mese',
+      '🌫️ Nebbia in caserma: visibilità ottima sul caffè',
+      '🌬️ Vento di riforma: tieni saldo il tesserino',
+      '🌡️ Oggi nessun fenomeno particolare: solo il turno'
+    ];
+    toast(frasi[Math.floor(Math.random() * frasi.length)], 'ok');
     return;
   }
-  _festBurst('spark', 3000);
-  try { haptic('light'); } catch (e) {}
-  var frasi = [
-    '🌤️ Meteo del turno: nuvoloso con schiarite sindacali',
-    '🌧️ Pioggia di straordinari in arrivo: ombrello consigliato',
-    '⛅ Cielo variabile, come i turni del mese',
-    '🌫️ Nebbia in caserma: visibilità ottima sul caffè',
-    '🌬️ Vento di riforma: tieni saldo il tesserino'
-  ];
-  toast(frasi[Math.floor(Math.random() * frasi.length)], 'ok');
+  var th = st.theme || '';
+  if(th === 'natale')               _festBurst('snow', 3500, 18);
+  else if(th === 'ferragosto')      _festBurst('sun', 3000);
+  else if(th === 'halloween')       _festBurst('bats', 3500, 7);
+  else if(th === 'pasqua')          _festBurst('spark', 3000, 12);
+  else if(th === 'arma' || th === 'san_giovanni_gualberto' || th === 'festa_albero') {
+    _festBurst('leaves', 3000, 10);
+  } else {
+    _festBurst('spark', 2800, 12);
+  }
+  try { haptic(th === 'natale' ? 'light' : 'success'); } catch(e){}
+  toast(_festEggToast(st), 'ok');
 }
 
 function _festEggGrado(){
-  var CF = window.ctFestivita;
-  if (CF && !CF.isEnabled()) return;
   var gb = document.getElementById('hero-grade-badge');
   if (gb && gb.classList) {
     gb.classList.add('fest-grade-shimmer');
-    setTimeout(function(){ try { gb.classList.remove('fest-grade-shimmer'); } catch (e) {} }, 2400);
+    setTimeout(function(){ try { gb.classList.remove('fest-grade-shimmer'); } catch (e) {} }, 1600);
   }
   try { haptic('success'); } catch (e) {}
   var frasi = [
     '✨ Grado lucidato a specchio',
     "☕ Pronto per l'encomio... o almeno per un caffè",
-    '🛡️ Anzianità fa grado, ma il turno N non perdona',
-    '🎖️ Brillantezza certificata: ottima per il verbale',
-    "🪖 Il grado è lucido, la pazienza un po' meno"
+    '🛡️ Anzianità fa grado, ma il turno N non perdona'
   ];
   toast(frasi[Math.floor(Math.random() * frasi.length)], 'ok');
 }
 
 var _festBound = false;
+var _FEST_TAP_MS = 600;
+
+/* §64 — Event Delegation STABILE su #pag-dash (mai distrutto dai re-render):
+   i tap rapidi vengono contati sul contenitore, non sui singoli nodi. */
 function _festBindTaps(){
   if (_festBound) return;
+  var dash = document.getElementById('pag-dash');
+  if (!dash || !dash.addEventListener) return;
   _festBound = true;
-  var card = document.getElementById('hero-card');
-  if (card && card.addEventListener) {
-    card.addEventListener('click', function(e){
-      var t = e.target;
-      if (t && t.closest && t.closest('button,a,input,select,textarea,[onclick]')) return;
-      _festTap('meteo', 5, 2000, _festEggMeteo, card);
-    }, false);
-  }
-  var gb = document.getElementById('hero-grade-badge');
-  if (gb && gb.addEventListener) {
-    gb.addEventListener('click', function(){ _festTap('grado', 7, 3000, _festEggGrado, gb); }, false);
-  }
-  /* Il badge festivo è cliccabile: piccolo toast + haptic (nessun popup) */
-  var fb = document.getElementById('hero-fest-badge');
-  if (fb && fb.addEventListener) {
-    fb.addEventListener('click', function(e){
-      if (e && e.stopPropagation) e.stopPropagation();
-      var txt = fb.textContent || 'Buon servizio!';
+  dash.addEventListener('click', function(e){
+    var t = e.target;
+    if (!t || !t.closest) return;
+
+    /* Badge festivo: toast dedicato (non consuma tap) */
+    var fb = t.closest('#hero-fest-badge');
+    if (fb) {
+      if (e.stopPropagation) e.stopPropagation();
       try { haptic('success'); } catch (err) {}
-      toast(txt, 'ok');
-    }, false);
-  }
+      toast(fb.textContent ? String(fb.textContent) : 'Buon servizio!', 'ok');
+      return;
+    }
+
+    /* 7 tap rapidi sul grado */
+    if (t.closest('#hero-grade-badge') || t.closest('#hero-grade-img')) {
+      _festTap('grado', 7, _FEST_TAP_MS, _festEggGrado, document.getElementById('hero-grade-badge'));
+      return;
+    }
+
+    /* 5 tap rapidi sulla Hero Card (o sull'icona meteo) */
+    if (t.closest('#hero-card') || t.closest('#hero-meteo')) {
+      if (t.closest('button,a,input,select,textarea,[onclick]')) return;
+      _festTap('meteo', 5, _FEST_TAP_MS, _festEggMeteo, document.getElementById('hero-card'));
+    }
+  }, false);
 }
+
+/* ══════════════════════════════════════════════════════════════════════
+   §64.1 · ACCESSORIO FESTIVO SULLA FOTO PROFILO (emoji nitida)
+   Posizione {x,y,scale} salvata in `ct_ava_acc_pos`; x/y sono percentuali
+   del diametro dell'avatar (-60..60), così non finisce mai a caso.
+   ══════════════════════════════════════════════════════════════════════ */
+var _AVA_ACC_KEY = 'ct_ava_acc_pos';
+var _AVA_ACC_DEF = { x: 22, y: -24, scale: 1 };
+var _AVA_ACC_EMOJI = {
+  natale: '🎅',
+  pasqua: '🐰',
+  ferragosto: '🕶️',
+  halloween: '🎃',
+  san_giovanni_gualberto: '🌲',
+  festa_albero: '🌲'
+};
+var _avaAccTmp = null;
+var _avaDrag = null;
+
+function _festAvaEmoji(st){
+  var th = (st && st.theme) || '';
+  return _AVA_ACC_EMOJI[th] || '';
+}
+function _festAvaPos(){
+  var d = { x: _AVA_ACC_DEF.x, y: _AVA_ACC_DEF.y, scale: _AVA_ACC_DEF.scale };
+  try {
+    var raw = localStorage.getItem(_AVA_ACC_KEY);
+    if (raw) {
+      var o = JSON.parse(raw) || {};
+      d.x = Math.max(-60, Math.min(60, Number(o.x) || 0));
+      d.y = Math.max(-60, Math.min(60, Number(o.y) || 0));
+      d.scale = Math.max(0.5, Math.min(2, Number(o.scale) || 1));
+    }
+  } catch(e){}
+  return d;
+}
+function _festAvaApply(){
+  var ava = document.getElementById('hero-user-ava');
+  var CF = window.ctFestivita;
+  if (!ava) return;
+  var emoji = '';
+  if (CF && CF.isEnabled()) { try { emoji = _festAvaEmoji(CF.getActive()); } catch(e){} }
+  var el = ava.querySelector ? ava.querySelector('#hero-ava-acc') : null;
+  if (!emoji) { if (el && el.parentNode) el.parentNode.removeChild(el); return; }
+  if (!el) {
+    el = document.createElement('span');
+    el.id = 'hero-ava-acc';
+    el.className = 'hero-ava-acc';
+    el.setAttribute('aria-hidden', 'true');
+    ava.appendChild(el);
+  }
+  var pos = _festAvaPos();
+  var size = ava.offsetWidth || 46;
+  el.textContent = emoji;
+  el.style.fontSize = Math.round(size * 0.5) + 'px';
+  el.style.transform = 'translate(-50%,-50%) translate('
+    + Math.round(pos.x * size / 100) + 'px,' + Math.round(pos.y * size / 100) + 'px) scale(' + pos.scale + ')';
+}
+
+/* Mini-editor: trascinamento col dito + 3 slider */
+function _festAvaEditorRender(){
+  var prev = document.getElementById('ava-acc-preview');
+  var em = document.getElementById('ava-acc-emoji');
+  if (!prev || !em || !_avaAccTmp) return;
+  var size = prev.offsetWidth || 200;
+  em.style.fontSize = Math.round(size * 0.5 * _avaAccTmp.scale) + 'px';
+  em.style.transform = 'translate(-50%,-50%) translate('
+    + Math.round(_avaAccTmp.x * size / 100) + 'px,' + Math.round(_avaAccTmp.y * size / 100) + 'px)';
+}
+function _festAvaSyncSliders(){
+  if (!_avaAccTmp) return;
+  var xEl = document.getElementById('ava-acc-x');
+  var yEl = document.getElementById('ava-acc-y');
+  var sEl = document.getElementById('ava-acc-s');
+  if (xEl) xEl.value = String(Math.round(_avaAccTmp.x));
+  if (yEl) yEl.value = String(Math.round(_avaAccTmp.y));
+  if (sEl) sEl.value = String(Math.round(_avaAccTmp.scale * 100));
+}
+function _festAvaEditorInput(){
+  if (!_avaAccTmp) _avaAccTmp = _festAvaPos();
+  var xEl = document.getElementById('ava-acc-x');
+  var yEl = document.getElementById('ava-acc-y');
+  var sEl = document.getElementById('ava-acc-s');
+  if (xEl) _avaAccTmp.x = Math.max(-60, Math.min(60, Number(xEl.value) || 0));
+  if (yEl) _avaAccTmp.y = Math.max(-60, Math.min(60, Number(yEl.value) || 0));
+  if (sEl) _avaAccTmp.scale = Math.max(0.5, Math.min(2, (Number(sEl.value) || 100) / 100));
+  _festAvaEditorRender();
+}
+function _festAvaDragStart(e){
+  var prev = document.getElementById('ava-acc-preview');
+  if (!prev) return;
+  var r = prev.getBoundingClientRect();
+  _avaDrag = { rect: r };
+  try { if (prev.setPointerCapture && e.pointerId != null) prev.setPointerCapture(e.pointerId); } catch(err){}
+  if (e.preventDefault) e.preventDefault();
+  _festAvaDragMove(e);
+}
+function _festAvaDragMove(e){
+  if (!_avaDrag || !_avaAccTmp) return;
+  var r = _avaDrag.rect;
+  var w = r.width || 1, h = r.height || 1;
+  var x = Math.round((e.clientX - (r.left + w / 2)) / w * 100);
+  var y = Math.round((e.clientY - (r.top + h / 2)) / h * 100);
+  _avaAccTmp.x = Math.max(-60, Math.min(60, x));
+  _avaAccTmp.y = Math.max(-60, Math.min(60, y));
+  _festAvaSyncSliders();
+  _festAvaEditorRender();
+}
+function _festAvaDragEnd(){ _avaDrag = null; }
+
+function apriEditorAccessorio(){
+  var CF = window.ctFestivita;
+  var emoji = '🎅';
+  try { var e2 = _festAvaEmoji(CF ? CF.getActive() : null); if (e2) emoji = e2; } catch(e){}
+  var me = lsG('ct_me', null) || {};
+  var avaUrl = String(me.ava || '');
+  var prev = document.getElementById('ava-acc-preview');
+  if (prev) {
+    prev.innerHTML = avaUrl
+      ? '<img src="' + avaUrl + '" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:50%">'
+      : '<span class="ava-acc-initial">' + ctEsc((String(me.nome || '').charAt(0) || '👤').toUpperCase()) + '</span>';
+    var sp = document.createElement('span');
+    sp.id = 'ava-acc-emoji';
+    sp.className = 'hero-ava-acc ava-acc-big';
+    sp.textContent = emoji;
+    prev.appendChild(sp);
+    if (!prev.__accBound && prev.addEventListener) {
+      prev.__accBound = true;
+      prev.addEventListener('pointerdown', _festAvaDragStart);
+      window.addEventListener('pointermove', function(ev){ if (_avaDrag) _festAvaDragMove(ev); });
+      window.addEventListener('pointerup', _festAvaDragEnd);
+      window.addEventListener('pointercancel', _festAvaDragEnd);
+    }
+  }
+  _avaAccTmp = _festAvaPos();
+  _festAvaSyncSliders();
+  _festAvaEditorRender();
+  openM('m-ava-acc');
+}
+function _festAvaResetEditor(){
+  _avaAccTmp = { x: _AVA_ACC_DEF.x, y: _AVA_ACC_DEF.y, scale: _AVA_ACC_DEF.scale };
+  _festAvaSyncSliders();
+  _festAvaEditorRender();
+}
+function _festAvaSalva(){
+  if (!_avaAccTmp) _avaAccTmp = _festAvaPos();
+  try { localStorage.setItem(_AVA_ACC_KEY, JSON.stringify(_avaAccTmp)); } catch(e){}
+  try { haptic('success'); } catch(e){}
+  _festAvaApply();
+  closeM('m-ava-acc');
+  toast('🎯 Posizione accessorio salvata', 'ok');
+}
+window.apriEditorAccessorio  = apriEditorAccessorio;
+window._festAvaEditorInput   = _festAvaEditorInput;
+window._festAvaResetEditor   = _festAvaResetEditor;
+window._festAvaSalva         = _festAvaSalva;
+window._festAvaApply         = _festAvaApply;
 
 /* ── §61.4 · Toggle utente in Impostazioni ─────────────────────────── */
 function setEffettiFestivi(on){

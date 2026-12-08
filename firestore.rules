@@ -228,6 +228,16 @@ service cloud.firestore {
       allow read, write: if isSuperAdmin();
     }
 
+    /* ── SEGNALAZIONI BUG / CONSIGLI (§64) ───────────────────────────────
+       L'utente autenticato invia (create) una segnalazione con messaggio
+       non vuoto e stato iniziale; solo il Superadmin le legge e le gestisce. */
+    match /segnalazioni/{id} {
+      allow create: if signedIn()
+        && request.resource.data.messaggio is string
+        && request.resource.data.messaggio.size() > 2;
+      allow read, update, delete: if isSuperAdmin();
+    }
+
     /* ── DEFAULT DENY (§ Sicurezza) ─────────────────────────────────────
        Qualsiasi collezione NON elencata esplicitamente sopra è chiusa.
        Le regole Firestore sono additive: questo blocco non revoca i permessi

@@ -27,6 +27,9 @@
     log: [],
     reset: [],           // §56 — richieste_reset (coda password)
     resetPending: 0,
+    segnalazioni: [],    // §64 — segnalazioni bug/consigli
+    segPending: 0,
+    segFilter: 'aperta',
     cfg: null,
     // filtri
     uQuery: '',
@@ -311,6 +314,20 @@
       return l;
     }).catch(function () { S.reset = []; S.resetPending = 0; return []; });
   }
+  /* §64 — segnalazioni bug/consigli */
+  function loadSegnalazioni() {
+    return listColl('segnalazioni').then(function (l) {
+      l.sort(function (a, b) {
+        var pa = String(a.stato || '') === 'aperta' ? 0 : 1;
+        var pb = String(b.stato || '') === 'aperta' ? 0 : 1;
+        if (pa !== pb) return pa - pb;
+        return String(b.ts || b.creadoIl || '').localeCompare(String(a.ts || ''));
+      });
+      S.segnalazioni = l;
+      S.segPending = l.filter(function (x) { return String(x.stato || '') === 'aperta'; }).length;
+      return l;
+    }).catch(function () { S.segnalazioni = []; S.segPending = 0; return []; });
+  }
   function loadCfg() {
     return getOne('config', 'app').then(function (cfg) {
       S.cfg = cfg;
@@ -332,7 +349,7 @@
         .catch(function (e) { console.warn('[SA] utenti', e); }),
       listColl('reparti').then(function (l) { S.reparti = l || []; })
         .catch(function (e) { console.warn('[SA] reparti', e); })
-    ]).then(loadTurniAll).then(loadPush).then(loadLog).then(loadReset).then(loadCfg)
+    ]).then(loadTurniAll).then(loadPush).then(loadLog).then(loadReset).then(loadSegnalazioni).then(loadCfg)
       .catch(function (e) { console.warn('[SA] load', e); })
       .then(function () { S.loading = false; render(); });
   }
@@ -345,15 +362,18 @@
     { id: 'turni',   ico: '📅', tit: 'Turni' },
     { id: 'push',    ico: '🔔', tit: 'Notifiche' },
     { id: 'reset',   ico: '🔑', tit: 'Reset pwd' },
+    { id: 'segnalazioni', ico: '🐛', tit: 'Segnalazioni' },
     { id: 'remote',  ico: '🎛️', tit: 'Telecomando' },
     { id: 'diag',    ico: '🔧', tit: 'Diagnostica' }
   ];
   function navHtml() {
     return SECTIONS.map(function (s) {
-      var on = S.section === s.id;
-      return '<button type="button" role="tab" class="sa-pill' + (on ? ' on' : '') + '"'
-        + ' data-sa-tab="' + s.id + '" aria-selected="' + (on ? 'true' : 'false') + '"'
-        + ' title="' + esc(s.tit) + '">' + s.ico + ' ' + s.tit + '</button>';
+      var extra = '';
+      if (s.id === 'segnalazioni' && S.segPending > 0) extra = ' (' + S.segPending + ')';
+      if (s.id === 'reset' && S.resetPending > 0) extra = ' (' + S.resetPending + ')';
+      return '<button type="button" role="tab" class="sa-pill' + (S.section === s.id ? ' on' : '') + '"'
+        + ' data-sa-tab="' + s.id + '" aria-selected="' + (S.section === s.id ? 'true' : 'false') + '"'
+        + ' title="' + esc(s.tit) + '">' + s.ico + ' ' + s.tit + extra + '</button>';
     }).join('');
   }
   function sectionHtml() {
@@ -363,6 +383,7 @@
       if (S.section === 'turni')   return viewTurni();
       if (S.section === 'push')    return viewPush();
       if (S.section === 'reset')   return viewReset();
+      if (S.section === 'segnalazioni') return viewSegnalazioni();
       if (S.section === 'remote')  return viewRemote();
       if (S.section === 'diag')    return viewDiag();
       return viewHome();
@@ -434,6 +455,7 @@
       if (target === 'push') jobs.push(loadPush());
       else if (target === 'diag') jobs.push(loadLog());
       else if (target === 'reset') jobs.push(loadReset());
+      else if (target === 'segnalazioni') jobs.push(loadSegnalazioni());
       else if (target === 'remote') jobs.push(loadCfg());
       else if (target === 'turni' && S.tRep) {
         jobs.push(loadTurni(S.tRep));
@@ -731,6 +753,17 @@
         + '<div class="sa-alert-s">Approva l\'invio dell\'email di reset dalla sezione dedicata.</div>'
         + '</div>'
         + '<button type="button" class="sa-btn sm pri" onclick="CTSsuperadmin.go(\'reset\')">Apri</button>'
+        + '</div>';
+    }
+    /* §64 — alert segnalazioni bug/consigli aperte */
+    if (S.segPending > 0) {
+      h += '<div class="sa-alert">'
+        + '<div class="sa-alert-ico">🐛</div>'
+        + '<div class="sa-alert-main">'
+        + '<div class="sa-alert-t">' + S.segPending + ' segnalazione/i aperte</div>'
+        + '<div class="sa-alert-s">Bug o consigli inviati dagli utenti.</div>'
+        + '</div>'
+        + '<button type="button" class="sa-btn sm pri" onclick="CTSsuperadmin.go(\'segnalazioni\')">Apri</button>'
         + '</div>';
     }
     var recenti = S.users.slice().sort(function (a, b) {
@@ -1998,7 +2031,57 @@
         + esc(String(p.__id)) + '\')">🗑</button></div>';
     }).join('') : '<div class="sa-empty">Nessuna notifica con questo filtro.</div>';
     h += '</div>';
+    /* §64 — controllo totale della coda + riprogrammazione su tutti i device */
+    h += '<div class="sa-group"><div class="sa-h">🧹 Coda &amp; Riprogrammazione</div>'
+      + '<div class="sa-sub">Operazioni globali: svuota la coda su Firestore oppure forza '
+      + 'tutti i dispositivi a rigenerare le notifiche locali.</div>'
+      + '<div class="sa-actions">'
+      + '<button type="button" class="sa-btn dgr" onclick="CTSsuperadmin.svuotaCodaPush()">'
+      + '🗑 Svuota tutte le notifiche in coda</button>'
+      + '<button type="button" class="sa-btn pri" onclick="CTSsuperadmin.forzaResyncNotif()">'
+      + '🔄 Forza riprogrammazione su tutti i dispositivi</button>'
+      + '</div>'
+      + '<div class="sa-note" id="sa-push-info">In coda: <strong>' + S.push.filter(function (p) {
+          return pushStatus(p) === 'queue';
+        }).length + '</strong> · inviate: <strong>' + S.push.filter(function (p) {
+          return pushStatus(p) === 'sent';
+        }).length + '</strong> · errori: <strong>' + S.push.filter(function (p) {
+          return pushStatus(p) === 'error';
+        }).length + '</strong></div></div>';
     return h;
+  }
+
+  /* Svuota l'intera collezione notifiche_push (doppia conferma implicita) */
+  function svuotaCodaPush() {
+    confirmIos('Eliminare TUTTE le notifiche presenti in coda (notifiche_push)? L\'operazione è irreversibile.',
+      { title: 'Svuota coda push', ico: '🗑', ok: 'Svuota', danger: true }).then(function (ok) {
+      if (!ok) return;
+      return listColl('notifiche_push').then(function (l) {
+        var jobs = l.map(function (p) {
+          return deleteOne('notifiche_push', String(p.__id)).catch(function () {});
+        });
+        return Promise.all(jobs).then(function () {
+          S.push = [];
+          logAction('Svuota coda notifiche_push', l.length + ' documenti eliminati');
+          toast('🗑 Coda svuotata (' + l.length + ')', 'ok');
+          if (S.section === 'push') render();
+          loadPush().then(function () { if (S.section === 'push') render(); });
+        });
+      });
+    }).catch(function (e) { toast('Errore: ' + (e && e.message ? e.message : e), 'err'); });
+  }
+
+  /* Forza tutti i client a rigenerare le notifiche locali */
+  function forzaResyncNotif() {
+    confirmIos('Forzare tutti i dispositivi a rigenerare le notifiche locali (turni + agenda)?',
+      { title: 'Riprogramma notifiche', ico: '🔄', ok: 'Riprogramma' }).then(function (ok) {
+      if (!ok) return;
+      return saveOne({ forceNotifResyncTs: Date.now() }, true, 'config', 'app').then(function () {
+        logAction('Forza riprogrammazione notifiche', 'forceNotifResyncTs aggiornato');
+        toast('🔄 Riprogrammazione inviata a tutti i dispositivi', 'ok');
+        if (S.section === 'push') render();
+      });
+    }).catch(function (e) { toast('Errore: ' + (e && e.message ? e.message : e), 'err'); });
   }
 
   function sendPushTo(targets, tit, txt, inApp, repScope) {
@@ -2185,6 +2268,100 @@
   }
 
   /* ══════════════════════════════════════════════════════════════════
+     5c · SEGNALAZIONI BUG / CONSIGLI (§64)
+     ══════════════════════════════════════════════════════════════════ */
+  function segBadge(st) {
+    return String(st || 'aperta') === 'aperta'
+      ? '<span class="sa-bdg warn">🐛 Aperta</span>'
+      : '<span class="sa-bdg ok">✓ Risolta</span>';
+  }
+  function segTipoLabel(t) {
+    var k = String(t || 'bug');
+    if (k === 'consiglio') return '💡 Consiglio / Idea';
+    if (k === 'altro') return '💬 Altro';
+    return '🐛 Bug / Problema';
+  }
+  function viewSegnalazioni() {
+    var f = S.segFilter || 'aperta';
+    var list = S.segnalazioni.filter(function (x) {
+      var st = String(x.stato || 'aperta');
+      if (f === 'all') return true;
+      return f === 'aperta' ? st === 'aperta' : st !== 'aperta';
+    });
+    var h = '<div class="sa-group"><div class="sa-h">🐛 Segnalazioni &amp; Consigli</div>'
+      + '<div class="sa-sub">' + S.segPending + ' aperte · ' + S.segnalazioni.length + ' totali. '
+      + 'Inviate dagli utenti da Impostazioni → Info.</div>'
+      + '<div class="sa-nav" style="position:static;padding:8px 0 0;background:none">'
+      + [['aperta', 'Aperte'], ['risolta', 'Risolte'], ['all', 'Tutte']].map(function (c) {
+          return '<button type="button" class="sa-pill' + (f === c[0] ? ' on' : '') + '"'
+            + ' onclick="CTSsuperadmin.segFiltro(\'' + c[0] + '\')">' + esc(c[1]) + '</button>';
+        }).join('')
+      + '</div>'
+      + '<div class="sa-actions"><button type="button" class="sa-btn"'
+      + ' onclick="CTSsuperadmin.refreshSeg()">⟳ Aggiorna</button></div></div>';
+    h += '<div class="sa-group-title">' + list.length + ' segnalazioni</div>';
+    h += list.length ? list.map(function (r) {
+      var quando = String(r.ts || '').replace('T', ' ').slice(0, 16);
+      var chi = String(r.nome || '').trim() || String(r.uid || '').slice(0, 10);
+      var tp = String(r.tipo || 'bug');
+      var ico = tp === 'consiglio' ? '💡' : (tp === 'altro' ? '💬' : '🐛');
+      var aperta = String(r.stato || 'aperta') === 'aperta';
+      return '<div class="sa-group" style="margin-bottom:12px">'
+        + '<div class="sa-row" style="border:0;background:transparent;padding:0 0 8px">'
+        + '<div class="sa-ico">' + ico + '</div>'
+        + '<div class="sa-row-main"><div class="sa-row-t">' + esc(segTipoLabel(tp)) + '</div>'
+        + '<div class="sa-row-s">' + esc(chi)
+        + (r.grado ? ' · ' + esc(String(r.grado)) : '')
+        + (r.reparto ? ' · ' + esc(String(r.reparto)) : '')
+        + (quando ? ' · ' + esc(quando) : '') + '</div></div>'
+        + segBadge(r.stato) + '</div>'
+        + '<div class="sa-note" style="white-space:pre-wrap">' + esc(String(r.messaggio || '')) + '</div>'
+        + '<div class="sa-note">Versione app: <strong>' + esc(String(r.versioneApp || '—')) + '</strong>'
+        + (r.userAgent ? '<br>Dispositivo: ' + esc(String(r.userAgent)) : '') + '</div>'
+        + '<div class="sa-actions">'
+        + (aperta
+            ? '<button type="button" class="sa-btn ok" onclick="CTSsuperadmin.segRisolvi(\''
+              + esc(String(r.__id)) + '\')">✅ Segna come risolta</button>'
+            : '<button type="button" class="sa-btn" onclick="CTSsuperadmin.segRiapri(\''
+              + esc(String(r.__id)) + '\')">↩ Riapri</button>')
+        + '<button type="button" class="sa-btn dgr" onclick="CTSsuperadmin.segElimina(\''
+        + esc(String(r.__id)) + '\')">🗑 Elimina</button>'
+        + '</div></div>';
+    }).join('') : '<div class="sa-group"><div class="sa-empty">Nessuna segnalazione con questo filtro.</div></div>';
+    return h;
+  }
+  function segFiltro(f) { S.segFilter = String(f || 'aperta'); render(); }
+  function refreshSeg() {
+    loadSegnalazioni().then(function () { if (S.section === 'segnalazioni') render(); });
+  }
+  function segSetStato(id, stato) {
+    return saveOne({ stato: stato, risoltaIl: new Date().toISOString() }, true, 'segnalazioni', id)
+      .then(function () {
+        logAction('Segnalazione → ' + stato, String(id));
+        toast(stato === 'risolta' ? '✅ Segnalazione risolta' : '↩ Segnalazione riaperta', 'ok');
+        return loadSegnalazioni();
+      }).then(function () {
+        if (S.section === 'segnalazioni') render();
+      }).catch(function (e) { toast('Errore: ' + (e && e.message ? e.message : e), 'err'); });
+  }
+  function segRisolvi(id) { segSetStato(id, 'risolta'); }
+  function segRiapri(id) { segSetStato(id, 'aperta'); }
+  function segElimina(id) {
+    confirmIos('Eliminare definitivamente questa segnalazione?',
+      { title: 'Elimina segnalazione', ico: '🗑', ok: 'Elimina', danger: true }).then(function (ok) {
+      if (!ok) return;
+      return deleteOne('segnalazioni', id).then(function () {
+        S.segnalazioni = S.segnalazioni.filter(function (x) { return String(x.__id) !== String(id); });
+        logAction('Segnalazione eliminata', String(id));
+        toast('Segnalazione eliminata', 'ok');
+        return loadSegnalazioni();
+      }).then(function () {
+        if (S.section === 'segnalazioni') render();
+      });
+    }).catch(function (e) { toast('Errore: ' + (e && e.message ? e.message : e), 'err'); });
+  }
+
+  /* ══════════════════════════════════════════════════════════════════
      6 · TELECOMANDO GLOBALE (config/app)
      ══════════════════════════════════════════════════════════════════ */
   function viewRemote() {
@@ -2232,6 +2409,7 @@
       ['natale', 'Natale'],
       ['capodanno', 'Capodanno (23:59)'],
       ['pasqua', 'Pasqua'],
+      ['liberazione', '🇮🇹 25 Aprile (Liberazione)'],
       ['5giu', "5 Giugno (Festa dell'Arma)"],
       ['san_giovanni_gualberto', '🌲 San Giovanni Gualberto (12 Lug)'],
       ['ferragosto', 'Ferragosto'],
@@ -2269,6 +2447,10 @@
     try { st = CF.getActive(); } catch (e) {}
     var label = v ? ((st && st.name) || v) : 'data reale';
     logAction('Simulazione festività', (v || 'auto') + ' → ' + label);
+    /* §64 — aggiorna SUBITO Dashboard (badge, accessorio, accenti) e Runner */
+    try { if (typeof aggiornaHeroCard === 'function') aggiornaHeroCard(); } catch (e) {}
+    try { if (typeof _festAggiornaHero === 'function') _festAggiornaHero(); } catch (e) {}
+    try { if (typeof _festAvaApply === 'function') _festAvaApply(); } catch (e) {}
     toast(v ? ('🎭 Festività simulata: ' + label) : '🎭 Festività automatica (data reale)', 'ok');
     haptic('light');
     if (S.section === 'remote') render();
@@ -2599,6 +2781,15 @@
     salvaManutenzione: salvaManutenzione,
     forzaRicarica: forzaRicarica,
     setFestPreview: setFestPreview,
+    /* 5c · Segnalazioni bug/consigli */
+    segFiltro: segFiltro,
+    refreshSeg: refreshSeg,
+    segRisolvi: segRisolvi,
+    segRiapri: segRiapri,
+    segElimina: segElimina,
+    /* 5 · Coda push globale */
+    svuotaCodaPush: svuotaCodaPush,
+    forzaResyncNotif: forzaResyncNotif,
     /* 7 · Diagnostica */
     aggiornaLog: aggiornaLog,
     riparaOrfano: riparaOrfano,
